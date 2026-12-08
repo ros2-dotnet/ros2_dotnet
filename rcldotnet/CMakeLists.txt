@@ -49,6 +49,7 @@ set(CS_SOURCES
   ParameterAlreadyDeclaredException.cs
   ParameterImmutableException.cs
   ParameterNotDeclaredException.cs
+  ParameterRecord.cs
   Publisher.cs
   QosProfile.cs
   QoSProfileDelegates.cs
