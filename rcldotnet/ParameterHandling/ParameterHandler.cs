@@ -107,14 +107,46 @@ namespace ROS2
         {
             foreach (Parameter source in request.Parameters)
             {
-                SetParametersResult result = SetParametersAtomically(new List<Parameter> { source });
+                SetParametersResult result = SetParametersAtomicallyFromService(new List<Parameter> { source });
                 response.Results.Add(result);
             }
         }
 
         private void OnSetParametersAtomicallyServiceRequest(SetParametersAtomically_Request request, SetParametersAtomically_Response response)
         {
-            response.Result = SetParametersAtomically(request.Parameters);
+            response.Result = SetParametersAtomicallyFromService(request.Parameters);
+        }
+
+        private SetParametersResult SetParametersAtomicallyFromService(List<Parameter> parameters)
+        {
+            SetParametersResult result;
+            try
+            {
+                result = ApplyParametersAtomically(parameters);
+            }
+            catch (Exception ex)
+            {
+                return new SetParametersResult
+                {
+                    Successful = false,
+                    Reason = ex.Message
+                };
+            }
+
+            if (result.Successful)
+            {
+                try
+                {
+                    InvokePostSetParametersCallbacks(parameters);
+                }
+                catch (Exception)
+                {
+                    // TODO: (sh) Add logging. The parameters are already set at
+                    // this point, so don't report a failure to the caller.
+                }
+            }
+
+            return result;
         }
 
         #endregion
@@ -485,6 +517,17 @@ namespace ROS2
 
         private SetParametersResult SetParametersAtomically(List<Parameter> parameters)
         {
+            SetParametersResult result = ApplyParametersAtomically(parameters);
+            if (result.Successful)
+            {
+                InvokePostSetParametersCallbacks(parameters);
+            }
+
+            return result;
+        }
+
+        private SetParametersResult ApplyParametersAtomically(List<Parameter> parameters)
+        {
             SetParametersResult result = new SetParametersResult();
 
             foreach (Parameter source in parameters)
@@ -501,7 +544,6 @@ namespace ROS2
             }
 
             PublishParametersChangedEvent(parameters);
-            InvokePostSetParametersCallbacks(parameters);
 
             return result;
         }
