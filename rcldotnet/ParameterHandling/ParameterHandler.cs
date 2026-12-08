@@ -485,12 +485,20 @@ namespace ROS2
             else if (descriptor.ReadOnly)
             {
                 result.Successful = false;
-                result.Reason = "Parameter is read-only!";
+                result.Reason = $"Parameter \"{update.Name}\" cannot be set because it is read-only!";
+            }
+            else if (update.Value.Type == ParameterType.PARAMETER_NOT_SET)
+            {
+                // rclcpp (Foxy) undeclares parameters set to NOT_SET. Since
+                // Galactic this is only allowed for dynamically typed
+                // parameters, which are not supported yet.
+                result.Successful = false;
+                result.Reason = $"Cannot undeclare statically typed parameter \"{update.Name}\" by setting it to NOT_SET!";
             }
             else if (update.Value.Type != descriptor.Type)
             {
                 result.Successful = false;
-                result.Reason = $"Parameter type mismatch: {descriptor.Type} != {update.Value.Type}!";
+                result.Reason = $"Wrong parameter type, parameter \"{update.Name}\" is of type {(ParameterKind)descriptor.Type}, setting it to {(ParameterKind)update.Value.Type} is not allowed!";
             }
             // TODO: Check value compatibility against ParameterDescriptor constraints.
             else
@@ -553,6 +561,12 @@ namespace ROS2
 
         private SetParametersResult ApplyParametersAtomically(List<Parameter> parameters)
         {
+            // Nothing to do, avoid publishing an empty event.
+            if (parameters.Count == 0)
+            {
+                return new SetParametersResult { Successful = true };
+            }
+
             SetParametersResult result = new SetParametersResult();
 
             foreach (Parameter source in parameters)
