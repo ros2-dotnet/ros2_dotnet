@@ -167,6 +167,7 @@ if(BUILD_TESTING)
     test/test_actions.cs
     test/test_guard_conditions.cs
     test/test_messages.cs
+    test/test_parameters.cs
     test/test_services.cs
     INCLUDE_DLLS
     ${_assemblies_dep_dlls}
