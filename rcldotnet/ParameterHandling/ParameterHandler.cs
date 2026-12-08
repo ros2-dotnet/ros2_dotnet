@@ -19,7 +19,6 @@ using System.Runtime.InteropServices;
 using rcl_interfaces.msg;
 using rcl_interfaces.srv;
 using ROS2.ParameterHandling;
-using ROS2.ParameterHandling.Exceptions;
 
 namespace ROS2
 {
@@ -183,17 +182,12 @@ namespace ROS2
                 };
             }
 
+            // This check doesn't happen atomically, but so is it in rclcpp and
+            // rclpy as far as I can see as well. Maybe check if this should be
+            // changed (upstream as well).
             if (_parameters.TryGetValue(name, out Parameter parameter))
             {
-
-                if (parameter.Value.Type != typeCode)
-                {
-                    throw new ParameterTypeMismatchException(
-                        $"Attempted to redefine parameter \"{name}\" from type {parameter.Value.Type} to {typeCode}!");
-                }
-
-                // TODO: Should we update the description if it doesn't match or throw an error?
-                return;
+                throw new ParameterAlreadyDeclaredException(name);
             }
 
             ParameterValue declaredValue = new ParameterValue { Type = typeCode };
@@ -290,7 +284,7 @@ namespace ROS2
             PublishParametersDeletedEvent(new List<Parameter> { parameter });
         }
 
-        private ParameterValue CloneParameterValue(ParameterValue toClone)
+        private ParameterValue CloneParameterValue(string name, ParameterValue toClone)
         {
             byte type = toClone.Type;
             ParameterValue clone = new ParameterValue
@@ -328,7 +322,7 @@ namespace ROS2
                     clone.StringArrayValue.AddRange(toClone.StringArrayValue);
                     break;
                 default:
-                    throw new InvalidParameterTypeException(type);
+                    throw new InvalidParameterTypeException(name, $"Type code {type} is not a valid parameter type!");
             }
 
             return clone;
@@ -338,7 +332,7 @@ namespace ROS2
         {
             if (_parameters.TryGetValue(name, out Parameter parameter))
             {
-                return CloneParameterValue(parameter.Value);
+                return CloneParameterValue(name, parameter.Value);
             }
 
             throw new ParameterNotDeclaredException(name);
@@ -352,7 +346,7 @@ namespace ROS2
             {
                 if (_parameters.TryGetValue(parameterName, out Parameter parameter))
                 {
-                    results.Add(CloneParameterValue(parameter.Value));
+                    results.Add(CloneParameterValue(parameterName, parameter.Value));
                 }
             }
 
@@ -420,7 +414,7 @@ namespace ROS2
                     target.Value.StringArrayValue = source.Value.StringArrayValue;
                     break;
                 default:
-                    throw new InvalidParameterTypeException(source.Value.Type);
+                    throw new InvalidParameterTypeException(source.Name, $"Type code {source.Value.Type} is not a valid parameter type!");
             }
         }
 

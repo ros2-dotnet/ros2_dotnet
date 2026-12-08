@@ -43,8 +43,12 @@ set(CS_SOURCES
   Clock.cs
   GuardCondition.cs
   GuidExtensions.cs
+  InvalidParameterTypeException.cs
   MessageStaticMemberCache.cs
   Node.cs
+  ParameterAlreadyDeclaredException.cs
+  ParameterImmutableException.cs
+  ParameterNotDeclaredException.cs
   Publisher.cs
   QosProfile.cs
   QoSProfileDelegates.cs
@@ -72,11 +76,6 @@ set(CS_SOURCES
   ParameterHandling/ParameterDelegates.cs
   ParameterHandling/ParameterHandler.cs
   ParameterHandling/SafeRclParamsHandle.cs
-  ParameterHandling/Exceptions/InvalidParameterTypeException.cs
-  ParameterHandling/Exceptions/ParameterException.cs
-  ParameterHandling/Exceptions/ParameterImmutableException.cs
-  ParameterHandling/Exceptions/ParameterNotDeclaredException.cs
-  ParameterHandling/Exceptions/ParameterTypeMismatchException.cs
 )
 
 find_package(rcldotnet_common REQUIRED)

@@ -14,19 +14,28 @@
  */
 
 using System;
-using rcl_interfaces.msg;
 
-namespace ROS2.ParameterHandling.Exceptions
+namespace ROS2
 {
-    public class ParameterTypeMismatchException : ParameterException
+    public class InvalidParameterTypeException : ArgumentException
     {
-        public ParameterTypeMismatchException(string message) : base(message)
+        public InvalidParameterTypeException(string parameterName)
+            : this(parameterName, $"Parameter \"{parameterName}\" has an invalid type!")
         {
         }
 
-        public ParameterTypeMismatchException(string name, Type parameterType, Type requestedType) : this(
-            $"Parameter with name \"{name}\" is of type \"{parameterType.Name}\" it cannot be set with a value of type \"{requestedType.Name}\"!")
+        public InvalidParameterTypeException(string parameterName, string message)
+            : base(message)
         {
+            ParameterName = parameterName;
         }
+
+        public InvalidParameterTypeException(string parameterName, string message, Exception innerException)
+            : base(message, innerException)
+        {
+            ParameterName = parameterName;
+        }
+
+        public string ParameterName { get; }
     }
 }

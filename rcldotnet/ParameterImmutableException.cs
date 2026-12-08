@@ -15,16 +15,27 @@
 
 using System;
 
-namespace ROS2.ParameterHandling.Exceptions
+namespace ROS2
 {
-    public class InvalidParameterTypeException : ParameterException
+    public class ParameterImmutableException : InvalidOperationException
     {
-        public InvalidParameterTypeException(byte typeCode) : base($"TypeCode: \"{typeCode}\" is not a valid parameter type!")
+        public ParameterImmutableException(string parameterName)
+            : this(parameterName, $"Parameter \"{parameterName}\" was declared as read-only!")
         {
         }
 
-        public InvalidParameterTypeException(Type type) : base($"\"{type.Name}\" is not a valid parameter type!")
+        public ParameterImmutableException(string parameterName, string message)
+            : base(message)
         {
+            ParameterName = parameterName;
         }
+
+        public ParameterImmutableException(string parameterName, string message, Exception innerException)
+            : base(message, innerException)
+        {
+            ParameterName = parameterName;
+        }
+
+        public string ParameterName { get; }
     }
 }
