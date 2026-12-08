@@ -167,6 +167,7 @@ if(BUILD_TESTING)
     test/test_actions.cs
     test/test_guard_conditions.cs
     test/test_messages.cs
+    test/test_parameter_overrides.cs
     test/test_parameters.cs
     test/test_services.cs
     INCLUDE_DLLS
@@ -180,6 +181,21 @@ if(BUILD_TESTING)
   add_dependencies(test_messages ${PROJECT_NAME}_assemblies ${_target_name})
 
   install_dotnet(test_messages DESTINATION lib/${PROJECT_NAME}/dotnet )
+
+  # Helper program for test/test_parameter_overrides.cs. Parameter overrides
+  # are read from the command line arguments once per process, so the tests
+  # start this program as a subprocess with different arguments.
+  set(_csharp_target_framework_backup ${CSHARP_TARGET_FRAMEWORK})
+  set(CSHARP_TARGET_FRAMEWORK ${RCLDOTNET_TEST_TARGET_FRAMEWORK})
+  add_dotnet_executable(test_parameter_overrides_app
+    SOURCES
+    ${CS_SOURCES}
+    test/parameter_override_app/Program.cs
+    INCLUDE_DLLS
+    ${_assemblies_dep_dlls}
+  )
+  set(CSHARP_TARGET_FRAMEWORK ${_csharp_target_framework_backup})
+  add_dependencies(test_parameter_overrides_app ${PROJECT_NAME}_assemblies)
 
 endif()
 
