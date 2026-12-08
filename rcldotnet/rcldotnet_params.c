@@ -152,11 +152,12 @@ static rcldotnet_params_lookup_result_t rcldotnet_params_try_get_parameter_from_
       if (!ret) return RCLDOTNET_PARAMS_NOT_FOUND;
     break;
     case rcl_interfaces__msg__ParameterType__PARAMETER_BYTE_ARRAY:
-      // Byte array parameter loading from YAML not implemented in RCL.
+      // Byte array parameter loading from YAML not implemented in RCL, so
+      // there can't be an override and the default value is used.
       //if (rcl_param_value->byte_array_value == NULL) return RCLDOTNET_PARAMS_TYPE_MISMATCH;
       //ret = rcldotnet_params_copy_yaml_array_to_parameter_array((rosidl_runtime_c__void__Sequence *)&param_value->byte_array_value, (rcldotnet_void_array_t *)rcl_param_value->byte_array_value, sizeof(char));
       //if (!ret) return RCLDOTNET_PARAMS_NOT_FOUND;
-    break;
+      return RCLDOTNET_PARAMS_NOT_FOUND;
     case rcl_interfaces__msg__ParameterType__PARAMETER_BOOL_ARRAY:
       if (rcl_param_value->bool_array_value == NULL) return RCLDOTNET_PARAMS_TYPE_MISMATCH;
       ret = rcldotnet_params_copy_yaml_array_to_parameter_array((rosidl_runtime_c__void__Sequence *)&param_value->bool_array_value, (rcldotnet_void_array_t *)rcl_param_value->bool_array_value, sizeof(bool));
