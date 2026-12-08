@@ -71,7 +71,13 @@ namespace ROS2
 
         private void OnGetParametersServiceRequest(GetParameters_Request request, GetParameters_Response response)
         {
-            response.Values.AddRange(GetParameters(request.Names));
+            foreach (string parameterName in request.Names)
+            {
+                if (_parameters.TryGetValue(parameterName, out Parameter parameter))
+                {
+                    response.Values.Add(parameter.Value);
+                }
+            }
         }
 
         private void OnListParametersServiceRequest(ListParameters_Request request, ListParameters_Response response)
@@ -99,7 +105,11 @@ namespace ROS2
 
         private void OnSetParametersServiceRequest(SetParameters_Request request, SetParameters_Response response)
         {
-            response.Results.AddRange(SetParameters(request.Parameters));
+            foreach (Parameter source in request.Parameters)
+            {
+                SetParametersResult result = SetParametersAtomically(new List<Parameter> { source });
+                response.Results.Add(result);
+            }
         }
 
         private void OnSetParametersAtomicallyServiceRequest(SetParametersAtomically_Request request, SetParametersAtomically_Response response)
@@ -301,73 +311,75 @@ namespace ROS2
             PublishParametersDeletedEvent(new List<Parameter> { parameter });
         }
 
-        private ParameterValue CloneParameterValue(string name, ParameterValue toClone)
-        {
-            byte type = toClone.Type;
-            ParameterValue clone = new ParameterValue
-            {
-                Type = type
-            };
-
-            switch (type)
-            {
-                case ParameterType.PARAMETER_BOOL:
-                    clone.BoolValue = toClone.BoolValue;
-                    break;
-                case ParameterType.PARAMETER_INTEGER:
-                    clone.IntegerValue = toClone.IntegerValue;
-                    break;
-                case ParameterType.PARAMETER_DOUBLE:
-                    clone.DoubleValue = toClone.DoubleValue;
-                    break;
-                case ParameterType.PARAMETER_STRING:
-                    clone.StringValue = toClone.StringValue;
-                    break;
-                case ParameterType.PARAMETER_BYTE_ARRAY:
-                    clone.ByteArrayValue.AddRange(toClone.ByteArrayValue);
-                    break;
-                case ParameterType.PARAMETER_BOOL_ARRAY:
-                    clone.BoolArrayValue.AddRange(toClone.BoolArrayValue);
-                    break;
-                case ParameterType.PARAMETER_INTEGER_ARRAY:
-                    clone.IntegerArrayValue.AddRange(toClone.IntegerArrayValue);
-                    break;
-                case ParameterType.PARAMETER_DOUBLE_ARRAY:
-                    clone.DoubleArrayValue.AddRange(toClone.DoubleArrayValue);
-                    break;
-                case ParameterType.PARAMETER_STRING_ARRAY:
-                    clone.StringArrayValue.AddRange(toClone.StringArrayValue);
-                    break;
-                default:
-                    throw new InvalidParameterTypeException(name, $"Type code {type} is not a valid parameter type!");
-            }
-
-            return clone;
-        }
-
-        public ParameterValue GetParameter(string name)
+        public ParameterRecord GetParameter(string name)
         {
             if (_parameters.TryGetValue(name, out Parameter parameter))
             {
-                return CloneParameterValue(name, parameter.Value);
+                // Do a deep copy the parameter here to avoid mutation of the
+                // internal parameter values by the caller.
+                return ParameterRecord.CreateFromMessage(parameter);
             }
 
             throw new ParameterNotDeclaredException(name);
         }
 
-        public List<ParameterValue> GetParameters(IEnumerable<string> names)
+        public IReadOnlyList<ParameterRecord> GetParameters(IEnumerable<string> names)
         {
-            List<ParameterValue> results = new List<ParameterValue>();
+            if (names == null) throw new ArgumentNullException(nameof(names));
+
+            List<ParameterRecord> results = new List<ParameterRecord>();
 
             foreach (string parameterName in names)
             {
                 if (_parameters.TryGetValue(parameterName, out Parameter parameter))
                 {
-                    results.Add(CloneParameterValue(parameterName, parameter.Value));
+                    // Do a deep copy the parameter here to avoid mutation of the
+                    // internal parameter values by the caller.
+                    results.Add(ParameterRecord.CreateFromMessage(parameter));
                 }
             }
 
             return results;
+        }
+
+        public SetParametersResult SetParameter(ParameterRecord parameter)
+        {
+            if (parameter == null) throw new ArgumentNullException(nameof(parameter));
+
+            // Do a deep copy the parameter here to avoid mutation of the
+            // internal parameter values by the caller.
+            var convertedParameters = new List<Parameter> { parameter.ToMessage() };
+            return SetParametersAtomically(convertedParameters);
+        }
+
+        public IReadOnlyList<SetParametersResult> SetParameters(IEnumerable<ParameterRecord> parameters)
+        {
+            if (parameters == null) throw new ArgumentNullException(nameof(parameters));
+
+            List<SetParametersResult> results = new List<SetParametersResult>();
+
+            foreach (ParameterRecord source in parameters)
+            {
+                // Do a deep copy the parameter here to avoid mutation of the
+                // internal parameter values by the caller.
+                var convertedParameters = new List<Parameter> { source.ToMessage() };
+                results.Add(SetParametersAtomically(convertedParameters));
+            }
+
+            return results;
+        }
+
+        public SetParametersResult SetParametersAtomically(IEnumerable<ParameterRecord> parameters)
+        {
+            if (parameters == null) throw new ArgumentNullException(nameof(parameters));
+
+            // Do a deep copy the parameter here to avoid mutation of the
+            // internal parameter values by the caller.
+            var convertedParameters = parameters
+                .Select(parameter => parameter.ToMessage())
+                .ToList();
+
+            return SetParametersAtomically(convertedParameters);
         }
 
         private SetParametersResult CheckParameterCompatibility(Parameter update)
@@ -401,6 +413,7 @@ namespace ROS2
         {
             Parameter target = _parameters[source.Name];
 
+            // The lists are already deep copied in the public methods.
             switch (source.Value.Type)
             {
                 case ParameterType.PARAMETER_BOOL:
@@ -435,24 +448,7 @@ namespace ROS2
             }
         }
 
-        public SetParametersResult SetParameter(Parameter parameter)
-        {
-            return SetParametersAtomically(new List<Parameter> { parameter });
-        }
-
-        public List<SetParametersResult> SetParameters(List<Parameter> parameters)
-        {
-            List<SetParametersResult> results = new List<SetParametersResult>();
-
-            foreach (Parameter source in parameters)
-            {
-                results.Add(SetParametersAtomically(new List<Parameter> { source }));
-            }
-
-            return results;
-        }
-
-        public SetParametersResult SetParametersAtomically(List<Parameter> parameters)
+        private SetParametersResult SetParametersAtomically(List<Parameter> parameters)
         {
             SetParametersResult result = new SetParametersResult();
 

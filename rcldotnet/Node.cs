@@ -504,17 +504,17 @@ namespace ROS2
 
         public void UndeclareParameter(string name) => _parameterHandler.UndeclareParameter(name);
 
-        public List<ParameterValue> GetParameters(IEnumerable<string> names) => _parameterHandler.GetParameters(names);
+        public IReadOnlyList<ParameterRecord> GetParameters(IEnumerable<string> names) => _parameterHandler.GetParameters(names);
 
-        public ParameterValue GetParameter(string name) => _parameterHandler.GetParameter(name);
+        public ParameterRecord GetParameter(string name) => _parameterHandler.GetParameter(name);
 
-        public List<SetParametersResult> SetParameters(List<Parameter> parameters) =>
+        public IReadOnlyList<SetParametersResult> SetParameters(IEnumerable<ParameterRecord> parameters) =>
             _parameterHandler.SetParameters(parameters);
 
-        public SetParametersResult SetParametersAtomically(List<Parameter> parameters) =>
+        public SetParametersResult SetParametersAtomically(IEnumerable<ParameterRecord> parameters) =>
             _parameterHandler.SetParametersAtomically(parameters);
 
-        public SetParametersResult SetParameter(Parameter parameter) => _parameterHandler.SetParameter(parameter);
+        public SetParametersResult SetParameter(ParameterRecord parameter) => _parameterHandler.SetParameter(parameter);
 
         public bool HasParameter(string name) => _parameterHandler.HasParameter(name);
 
