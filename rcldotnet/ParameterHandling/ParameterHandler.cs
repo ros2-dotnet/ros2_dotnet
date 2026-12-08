@@ -23,21 +23,8 @@ using ROS2.ParameterHandling.Exceptions;
 
 namespace ROS2
 {
-    public class ParameterHandler
+    internal class ParameterHandler
     {
-        private static readonly IDictionary<Type, byte> _typeToParameterType = new Dictionary<Type, byte>
-        {
-            {typeof(bool), ParameterType.PARAMETER_BOOL},
-            {typeof(long), ParameterType.PARAMETER_INTEGER},
-            {typeof(double), ParameterType.PARAMETER_DOUBLE},
-            {typeof(string), ParameterType.PARAMETER_STRING},
-            {typeof(List<byte>), ParameterType.PARAMETER_BYTE_ARRAY},
-            {typeof(List<bool>), ParameterType.PARAMETER_BOOL_ARRAY},
-            {typeof(List<long>), ParameterType.PARAMETER_INTEGER_ARRAY},
-            {typeof(List<double>), ParameterType.PARAMETER_DOUBLE_ARRAY},
-            {typeof(List<string>), ParameterType.PARAMETER_STRING_ARRAY}
-        };
-
         private readonly Node _node;
         private readonly IDictionary<string, Parameter> _parameters = new Dictionary<string, Parameter>();
         private readonly IDictionary<string, ParameterDescriptor> _descriptors = new Dictionary<string, ParameterDescriptor>();
@@ -51,6 +38,8 @@ namespace ROS2
             _node = node;
             _publisherEvent = node.CreatePublisher<ParameterEvent>("/parameter_events", QosProfile.ParameterEventsProfile);
 
+            // TODO: (sh) Use QosProfile.ParametersProfile for the services like
+            // rclcpp and rclpy, once CreateService accepts a QoS profile.
             node.CreateService<DescribeParameters, DescribeParameters_Request, DescribeParameters_Response>("~/describe_parameters", OnDescribeParametersServiceRequest);
             node.CreateService<GetParameterTypes, GetParameterTypes_Request, GetParameterTypes_Response>("~/get_parameter_types", OnGetParameterTypesServiceRequest);
             node.CreateService<GetParameters, GetParameters_Request, GetParameters_Response>("~/get_parameters", OnGetParametersServiceRequest);
@@ -161,7 +150,7 @@ namespace ROS2
             _publisherEvent.Publish(parameterEvent);
         }
 
-        private bool TryGetParameterOverride(string name, ref ParameterValue parameterOverride)
+        private bool TryGetParameterOverride(string name, ParameterValue parameterOverride)
         {
             if (!RCLdotnet.HasGlobalParameterOverrides) return false;
 
@@ -183,13 +172,8 @@ namespace ROS2
             return overrideExists;
         }
 
-        private void DeclareParameter(string name, Type type, Action<ParameterValue> assignDefaultCallback, ParameterDescriptor descriptor = null)
+        private void DeclareParameter(string name, byte typeCode, Action<ParameterValue> assignDefaultCallback, ParameterDescriptor descriptor = null)
         {
-            if (!_typeToParameterType.TryGetValue(type, out byte typeCode))
-            {
-                throw new InvalidParameterTypeException(type);
-            }
-
             if (descriptor == null)
             {
                 descriptor = new ParameterDescriptor
@@ -214,7 +198,7 @@ namespace ROS2
 
             ParameterValue declaredValue = new ParameterValue { Type = typeCode };
             Parameter declaredParameter = new Parameter { Name = name, Value = declaredValue };
-            if (!TryGetParameterOverride(name, ref declaredValue))
+            if (!TryGetParameterOverride(name, declaredValue))
             {
                 assignDefaultCallback?.Invoke(declaredParameter.Value);
             }
@@ -227,31 +211,31 @@ namespace ROS2
 
         public void DeclareParameter(string name, bool defaultValue = false, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, typeof(bool), value => { value.BoolValue = defaultValue; }, descriptor);
+            DeclareParameter(name, ParameterType.PARAMETER_BOOL, value => { value.BoolValue = defaultValue; }, descriptor);
         }
 
         public void DeclareParameter(string name, int defaultValue = 0, ParameterDescriptor descriptor = null) => DeclareParameter(name, (long)defaultValue, descriptor);
 
         public void DeclareParameter(string name, long defaultValue = 0L, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, typeof(long), value => { value.IntegerValue = defaultValue; }, descriptor);
+            DeclareParameter(name, ParameterType.PARAMETER_INTEGER, value => { value.IntegerValue = defaultValue; }, descriptor);
         }
 
         public void DeclareParameter(string name, float defaultValue = 0.0f, ParameterDescriptor descriptor = null) => DeclareParameter(name, (double)defaultValue, descriptor);
 
         public void DeclareParameter(string name, double defaultValue = 0.0, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, typeof(double), value => { value.DoubleValue = defaultValue; }, descriptor);
+            DeclareParameter(name, ParameterType.PARAMETER_DOUBLE, value => { value.DoubleValue = defaultValue; }, descriptor);
         }
 
         public void DeclareParameter(string name, string defaultValue = "", ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, typeof(string), value => { value.StringValue = defaultValue; }, descriptor);
+            DeclareParameter(name, ParameterType.PARAMETER_STRING, value => { value.StringValue = defaultValue; }, descriptor);
         }
 
         public void DeclareParameter(string name, IEnumerable<byte> defaultValue = null, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, typeof(List<byte>), value =>
+            DeclareParameter(name, ParameterType.PARAMETER_BYTE_ARRAY, value =>
             {
                 if (defaultValue != null) value.ByteArrayValue.AddRange(defaultValue);
             }, descriptor);
@@ -259,7 +243,7 @@ namespace ROS2
 
         public void DeclareParameter(string name, IEnumerable<bool> defaultValue = null, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, typeof(List<bool>), value =>
+            DeclareParameter(name, ParameterType.PARAMETER_BOOL_ARRAY, value =>
             {
                 if (defaultValue != null) value.BoolArrayValue.AddRange(defaultValue);
             }, descriptor);
@@ -267,7 +251,7 @@ namespace ROS2
 
         public void DeclareParameter(string name, IEnumerable<long> defaultValue = null, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, typeof(List<long>), value =>
+            DeclareParameter(name, ParameterType.PARAMETER_INTEGER_ARRAY, value =>
             {
                 if (defaultValue != null) value.IntegerArrayValue.AddRange(defaultValue);
             }, descriptor);
@@ -275,7 +259,7 @@ namespace ROS2
 
         public void DeclareParameter(string name, IEnumerable<double> defaultValue = null, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, typeof(List<double>), value =>
+            DeclareParameter(name, ParameterType.PARAMETER_DOUBLE_ARRAY, value =>
             {
                 if (defaultValue != null) value.DoubleArrayValue.AddRange(defaultValue);
             }, descriptor);
@@ -283,7 +267,7 @@ namespace ROS2
 
         public void DeclareParameter(string name, IEnumerable<string> defaultValue = null, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, typeof(List<string>), value =>
+            DeclareParameter(name, ParameterType.PARAMETER_STRING_ARRAY, value =>
             {
                 if (defaultValue != null) value.StringArrayValue.AddRange(defaultValue);
             }, descriptor);
