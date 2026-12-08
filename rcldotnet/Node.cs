@@ -512,6 +512,9 @@ namespace ROS2
 
         public bool HasParameter(string name) => _parameterHandler.HasParameter(name);
 
+        public ListParametersResult ListParameters(IEnumerable<string> prefixes, int depth) =>
+            _parameterHandler.ListParameters(prefixes, depth);
+
         public IDisposable AddPostSetParametersCallback(Action<IReadOnlyList<ParameterRecord>> callback) =>
             _parameterHandler.AddPostSetParametersCallback(callback);
 

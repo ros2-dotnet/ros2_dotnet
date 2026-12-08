@@ -103,24 +103,21 @@ namespace ROS2
 
         private void OnListParametersServiceRequest(ListParameters_Request request, ListParameters_Response response)
         {
-            bool hasPrefixes = request.Prefixes.Count != 0;
-            foreach (Parameter parameter in _parameters.Values)
+            try
             {
-                bool matchesCriteria = !hasPrefixes;
-
-                if (hasPrefixes)
+                if (request.Depth >= 0 && request.Depth <= int.MaxValue)
                 {
-                    foreach (string prefix in request.Prefixes)
-                    {
-                        if (parameter.Name.StartsWith(prefix))
-                        {
-                            matchesCriteria = true;
-                            break;
-                        }
-                    }
+                    response.Result = ListParameters(request.Prefixes, (int)request.Depth);
                 }
-
-                if (matchesCriteria) response.Result.Names.Add(parameter.Name);
+                else
+                {
+                    // return an empty list if the depth is too large.
+                }
+            }
+            catch (Exception)
+            {
+                response.Result.Names.Clear();
+                response.Result.Prefixes.Clear();
             }
         }
 
@@ -595,6 +592,73 @@ namespace ROS2
         }
 
         public bool HasParameter(string name) => _parameters.ContainsKey(name);
+
+        public ListParametersResult ListParameters(IEnumerable<string> prefixes, int depth)
+        {
+            if (prefixes == null) throw new ArgumentNullException(nameof(prefixes));
+
+            List<string> prefixList = prefixes.ToList();
+
+            if (depth < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(depth), "Depth must be greater than or equal to 0.");
+            }
+
+            const char Separator = '.';
+            bool SeparatorsLessThanDepth(string str) => str.Count(c => c == Separator) < depth;
+
+            bool recursive = (prefixList.Count == 0) && (ulong)depth == ListParameters_Request.DEPTH_RECURSIVE;
+
+            var result = new ListParametersResult();
+            foreach (var kv in _parameters)
+            {
+                if (!recursive)
+                {
+                    bool getAll = (prefixList.Count == 0) && SeparatorsLessThanDepth(kv.Key);
+                    if (!getAll)
+                    {
+                        bool prefixMatches = prefixList.Any(prefix =>
+                        {
+                            if (kv.Key == prefix)
+                            {
+                                return true;
+                            }
+
+                            if (kv.Key.StartsWith(prefix + Separator))
+                            {
+                                if ((ulong)depth == ListParameters_Request.DEPTH_RECURSIVE)
+                                {
+                                    return true;
+                                }
+
+                                var substr = kv.Key.Substring(prefix.Length + 1);
+                                return SeparatorsLessThanDepth(substr);
+                            }
+
+                            return false;
+                        });
+
+                        if (!prefixMatches)
+                        {
+                            continue;
+                        }
+                    }
+                }
+
+                result.Names.Add(kv.Key);
+                var lastSeparator = kv.Key.LastIndexOf(Separator);
+                if (lastSeparator != -1)
+                {
+                    var prefix = kv.Key.Substring(0, lastSeparator);
+                    if (!result.Prefixes.Contains(prefix))
+                    {
+                        result.Prefixes.Add(prefix);
+                    }
+                }
+            }
+
+            return result;
+        }
 
         private class PostSetParametersDisposable : IDisposable
         {
