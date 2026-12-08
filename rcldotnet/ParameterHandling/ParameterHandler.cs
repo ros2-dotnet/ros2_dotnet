@@ -54,18 +54,33 @@ namespace ROS2
         {
             foreach (string name in request.Names)
             {
-                response.Descriptors.Add(
-                    _descriptors.TryGetValue(name, out ParameterDescriptor descriptor)
-                        ? descriptor
-                        : new ParameterDescriptor());
+                if (_descriptors.TryGetValue(name, out ParameterDescriptor descriptor))
+                {
+                    response.Descriptors.Add(descriptor);
+                }
+                else
+                {
+                    // return an empty list if one parameter is not declared.
+                    response.Descriptors.Clear();
+                    return;
+                }
             }
         }
 
         private void OnGetParameterTypesServiceRequest(GetParameterTypes_Request request, GetParameterTypes_Response response)
         {
-            foreach (Parameter parameter in _parameters.Values)
+            foreach (string name in request.Names)
             {
-                response.Types.Add(parameter.Value.Type);
+                if (_parameters.TryGetValue(name, out Parameter parameter))
+                {
+                    response.Types.Add(parameter.Value.Type);
+                }
+                else
+                {
+                    // return an empty list if one parameter is not declared.
+                    response.Types.Clear();
+                    return;
+                }
             }
         }
 
@@ -76,6 +91,12 @@ namespace ROS2
                 if (_parameters.TryGetValue(parameterName, out Parameter parameter))
                 {
                     response.Values.Add(parameter.Value);
+                }
+                else
+                {
+                    // return an empty list if one parameter is not declared.
+                    response.Values.Clear();
+                    return;
                 }
             }
         }
@@ -375,6 +396,10 @@ namespace ROS2
             _parameters.Remove(name);
             _descriptors.Remove(name);
 
+            // rclcpp and rclpy don't publish an event when undeclaring a
+            // parameter. Publish it anyway, as this is what the
+            // deleted_parameters field is meant for, and it keeps tools
+            // listening to /parameter_events in sync.
             PublishParametersDeletedEvent(new List<Parameter> { parameter });
         }
 
@@ -403,6 +428,10 @@ namespace ROS2
                     // Do a deep copy the parameter here to avoid mutation of the
                     // internal parameter values by the caller.
                     results.Add(ParameterRecord.CreateFromMessage(parameter));
+                }
+                else
+                {
+                    throw new ParameterNotDeclaredException(parameterName);
                 }
             }
 
@@ -454,8 +483,7 @@ namespace ROS2
             SetParametersResult result = new SetParametersResult();
             if (!_descriptors.TryGetValue(update.Name, out ParameterDescriptor descriptor))
             {
-                result.Successful = false;
-                result.Reason = "Parameter was not declared!";
+                throw new ParameterNotDeclaredException(update.Name);
             }
             else if (descriptor.ReadOnly)
             {
