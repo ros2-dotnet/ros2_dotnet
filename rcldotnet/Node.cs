@@ -15,6 +15,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using rcl_interfaces.msg;
 using ROS2.Utils;
@@ -163,7 +164,7 @@ namespace ROS2
             _timers = new List<Timer>();
 
             _parameterHandler = new ParameterHandler(this);
-            _parameterHandler.AddOnSetParameterCallback(OnSetParameters);
+            _parameterHandler.AddPostSetParametersCallback(OnSetParameters);
             _parameterHandler.DeclareParameter(ParameterNameSimulatedTime, false);
         }
 
@@ -201,14 +202,17 @@ namespace ROS2
 
         private Subscription<rosgraph_msgs.msg.Clock> ClockSubscription { get; set; }
 
-        private void OnSetParameters(List<Parameter> parameters)
+        private void OnSetParameters(IReadOnlyList<ParameterRecord> parameters)
         {
-            Parameter simulatedTimeParameter = parameters.Find(parameter => parameter.Name == ParameterNameSimulatedTime);
+            ParameterRecord simulatedTimeParameter = parameters.FirstOrDefault(parameter => parameter.Name == ParameterNameSimulatedTime);
             if (simulatedTimeParameter == null) return;
+            if (!simulatedTimeParameter.TryGetBool(out bool useSimulatedTime))
+            {
+                return;
+            }
 
             // Update clock setup if applicable.
             bool subscribedToClock = ClockSubscription != null;
-            bool useSimulatedTime = simulatedTimeParameter.Value.BoolValue;
             if (useSimulatedTime == subscribedToClock) return;
 
             if (useSimulatedTime)
@@ -514,11 +518,8 @@ namespace ROS2
 
         public bool HasParameter(string name) => _parameterHandler.HasParameter(name);
 
-        public void AddOnSetParameterCallback(Action<List<Parameter>> callback) =>
-            _parameterHandler.AddOnSetParameterCallback(callback);
-
-        public void RemoveOnSetParameterCallback(Action<List<Parameter>> callback) =>
-            _parameterHandler.RemoveOnSetParameterCallback(callback);
+        public IDisposable AddPostSetParametersCallback(Action<IReadOnlyList<ParameterRecord>> callback) =>
+            _parameterHandler.AddPostSetParametersCallback(callback);
 
         #endregion
     }

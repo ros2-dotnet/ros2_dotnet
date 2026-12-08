@@ -15,6 +15,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using rcl_interfaces.msg;
 using rcl_interfaces.srv;
@@ -30,7 +31,7 @@ namespace ROS2
 
         private readonly Publisher<ParameterEvent> _publisherEvent;
 
-        private Action<List<Parameter>> _onSetParameterCallback;
+        private Action<IReadOnlyList<ParameterRecord>> _postSetParametersCallbacks;
 
         internal ParameterHandler(Node node)
         {
@@ -108,14 +109,16 @@ namespace ROS2
 
         #endregion
 
-        public void AddOnSetParameterCallback(Action<List<Parameter>> callback)
+        public IDisposable AddPostSetParametersCallback(Action<IReadOnlyList<ParameterRecord>> callback)
         {
-            _onSetParameterCallback += callback;
+            var disposable = new PostSetParametersDisposable(this, callback);
+            _postSetParametersCallbacks += callback;
+            return disposable;
         }
 
-        public void RemoveOnSetParameterCallback(Action<List<Parameter>> callback)
+        internal void RemovePostSetParametersCallback(Action<IReadOnlyList<ParameterRecord>> callback)
         {
-            _onSetParameterCallback -= callback;
+            _postSetParametersCallbacks -= callback;
         }
 
         private ParameterEvent GenerateParameterEventMessage()
@@ -132,7 +135,6 @@ namespace ROS2
             ParameterEvent parameterEvent = GenerateParameterEventMessage();
             parameterEvent.NewParameters.AddRange(parameters);
             _publisherEvent.Publish(parameterEvent);
-            _onSetParameterCallback?.Invoke(parameters);
         }
 
         private void PublishParametersChangedEvent(IEnumerable<Parameter> parameters)
@@ -208,6 +210,14 @@ namespace ROS2
             _descriptors.Add(name, descriptor);
 
             PublishParametersDeclaredEvent(new List<Parameter> { declaredParameter });
+
+            // Copy into local variable to avoid races when another thread deregisters the last callback.
+            var postSetParametersCallbacks = _postSetParametersCallbacks;
+            if (postSetParametersCallbacks != null)
+            {
+                IReadOnlyList<ParameterRecord> parameterObjects = new List<ParameterRecord> { ParameterRecord.CreateFromMessage(declaredParameter) }.AsReadOnly();
+                postSetParametersCallbacks.Invoke(parameterObjects);
+            }
         }
 
         public void DeclareParameter(string name, bool defaultValue = false, ParameterDescriptor descriptor = null)
@@ -460,11 +470,46 @@ namespace ROS2
             }
 
             PublishParametersChangedEvent(parameters);
-            _onSetParameterCallback?.Invoke(parameters);
+            InvokePostSetParametersCallbacks(parameters);
 
             return result;
         }
 
+        private void InvokePostSetParametersCallbacks(List<Parameter> parameters)
+        {
+            if (parameters.Count == 0) return;
+
+            // Copy into local variable to avoid races when another thread deregisters the last callback.
+            var postSetParametersCallbacks = _postSetParametersCallbacks;
+            if (postSetParametersCallbacks == null) return;
+
+            // Do a deep copy the parameters here to avoid mutation of the
+            // internal values by the callback.
+            IReadOnlyList<ParameterRecord> parameterObjects = parameters
+                .Select(message => ParameterRecord.CreateFromMessage(message))
+                .ToList()
+                .AsReadOnly();
+
+            postSetParametersCallbacks.Invoke(parameterObjects);
+        }
+
         public bool HasParameter(string name) => _parameters.ContainsKey(name);
+
+        private class PostSetParametersDisposable : IDisposable
+        {
+            private readonly Action<IReadOnlyList<ParameterRecord>> _callback;
+            private readonly ParameterHandler _handler;
+
+            public PostSetParametersDisposable(ParameterHandler handler, Action<IReadOnlyList<ParameterRecord>> callback)
+            {
+                _handler = handler;
+                _callback = callback;
+            }
+
+            public void Dispose()
+            {
+                _handler.RemovePostSetParametersCallback(_callback);
+            }
+        }
     }
 }
