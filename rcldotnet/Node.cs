@@ -469,52 +469,269 @@ namespace ROS2
 
         #region Parameter Handling Passthroughs
 
+        // Note: The parameter API is not thread-safe. Don't call it from
+        // another thread while the node is spinning.
+
+        /// <summary>
+        /// Declare a parameter with a default value.
+        /// If an override for the parameter was passed via command line
+        /// arguments or a parameter file (e.g. <c>--ros-args -p name:=value</c>),
+        /// the override is used instead of the default value. Overrides are
+        /// matched for the fully qualified node name and for <c>/**</c>.
+        /// </summary>
+        /// <param name="name">The name of the parameter.</param>
+        /// <param name="defaultValue">The value to use if there is no override. The kind of this value is the type of the parameter.</param>
+        /// <param name="descriptor">
+        /// Optional descriptor. The descriptor is copied, its name and type are
+        /// overwritten with the name and type of the parameter.
+        /// </param>
+        /// <returns>The declared parameter with its initial value.</returns>
+        /// <exception cref="ArgumentException">The name is null or empty.</exception>
+        /// <exception cref="ParameterAlreadyDeclaredException">The parameter was already declared.</exception>
+        /// <exception cref="InvalidParameterTypeException">The override has a different type than the parameter.</exception>
         public ParameterRecord DeclareParameter(string name, bool defaultValue, ParameterDescriptor descriptor = null) =>
             _parameterHandler.DeclareParameter(name, defaultValue, descriptor);
 
+        /// <summary>
+        /// Declare a parameter with a default value.
+        /// If an override for the parameter was passed via command line
+        /// arguments or a parameter file (e.g. <c>--ros-args -p name:=value</c>),
+        /// the override is used instead of the default value. Overrides are
+        /// matched for the fully qualified node name and for <c>/**</c>.
+        /// </summary>
+        /// <param name="name">The name of the parameter.</param>
+        /// <param name="defaultValue">The value to use if there is no override. The kind of this value is the type of the parameter.</param>
+        /// <param name="descriptor">
+        /// Optional descriptor. The descriptor is copied, its name and type are
+        /// overwritten with the name and type of the parameter.
+        /// </param>
+        /// <returns>The declared parameter with its initial value.</returns>
+        /// <exception cref="ArgumentException">The name is null or empty.</exception>
+        /// <exception cref="ParameterAlreadyDeclaredException">The parameter was already declared.</exception>
+        /// <exception cref="InvalidParameterTypeException">The override has a different type than the parameter.</exception>
         public ParameterRecord DeclareParameter(string name, long defaultValue, ParameterDescriptor descriptor = null) =>
             _parameterHandler.DeclareParameter(name, defaultValue, descriptor);
 
+        /// <summary>
+        /// Declare a parameter with a default value.
+        /// If an override for the parameter was passed via command line
+        /// arguments or a parameter file (e.g. <c>--ros-args -p name:=value</c>),
+        /// the override is used instead of the default value. Overrides are
+        /// matched for the fully qualified node name and for <c>/**</c>.
+        /// </summary>
+        /// <param name="name">The name of the parameter.</param>
+        /// <param name="defaultValue">The value to use if there is no override. The kind of this value is the type of the parameter.</param>
+        /// <param name="descriptor">
+        /// Optional descriptor. The descriptor is copied, its name and type are
+        /// overwritten with the name and type of the parameter.
+        /// </param>
+        /// <returns>The declared parameter with its initial value.</returns>
+        /// <exception cref="ArgumentException">The name is null or empty.</exception>
+        /// <exception cref="ParameterAlreadyDeclaredException">The parameter was already declared.</exception>
+        /// <exception cref="InvalidParameterTypeException">The override has a different type than the parameter.</exception>
         public ParameterRecord DeclareParameter(string name, double defaultValue, ParameterDescriptor descriptor = null) =>
             _parameterHandler.DeclareParameter(name, defaultValue, descriptor);
 
+        /// <summary>
+        /// Declare a parameter with a default value.
+        /// If an override for the parameter was passed via command line
+        /// arguments or a parameter file (e.g. <c>--ros-args -p name:=value</c>),
+        /// the override is used instead of the default value. Overrides are
+        /// matched for the fully qualified node name and for <c>/**</c>.
+        /// </summary>
+        /// <param name="name">The name of the parameter.</param>
+        /// <param name="defaultValue">The value to use if there is no override. The kind of this value is the type of the parameter.</param>
+        /// <param name="descriptor">
+        /// Optional descriptor. The descriptor is copied, its name and type are
+        /// overwritten with the name and type of the parameter.
+        /// </param>
+        /// <returns>The declared parameter with its initial value.</returns>
+        /// <exception cref="ArgumentException">The name is null or empty, or the default value is null.</exception>
+        /// <exception cref="ParameterAlreadyDeclaredException">The parameter was already declared.</exception>
+        /// <exception cref="InvalidParameterTypeException">The override has a different type than the parameter.</exception>
         public ParameterRecord DeclareParameter(string name, string defaultValue, ParameterDescriptor descriptor = null) =>
             _parameterHandler.DeclareParameter(name, defaultValue, descriptor);
 
+        /// <summary>
+        /// Declare a parameter with a default value.
+        /// If an override for the parameter was passed via command line
+        /// arguments or a parameter file (e.g. <c>--ros-args -p name:=value</c>),
+        /// the override is used instead of the default value. Overrides are
+        /// matched for the fully qualified node name and for <c>/**</c>.
+        /// </summary>
+        /// <param name="name">The name of the parameter.</param>
+        /// <param name="defaultValue">The value to use if there is no override. The kind of this value is the type of the parameter.</param>
+        /// <param name="descriptor">
+        /// Optional descriptor. The descriptor is copied, its name and type are
+        /// overwritten with the name and type of the parameter.
+        /// </param>
+        /// <returns>The declared parameter with its initial value.</returns>
+        /// <exception cref="ArgumentException">The name is null or empty, or the default value is null.</exception>
+        /// <exception cref="ParameterAlreadyDeclaredException">The parameter was already declared.</exception>
+        /// <exception cref="InvalidParameterTypeException">The override has a different type than the parameter.</exception>
         public ParameterRecord DeclareParameter(string name, IEnumerable<byte> defaultValue, ParameterDescriptor descriptor = null) =>
             _parameterHandler.DeclareParameter(name, defaultValue, descriptor);
 
+        /// <summary>
+        /// Declare a parameter with a default value.
+        /// If an override for the parameter was passed via command line
+        /// arguments or a parameter file (e.g. <c>--ros-args -p name:=value</c>),
+        /// the override is used instead of the default value. Overrides are
+        /// matched for the fully qualified node name and for <c>/**</c>.
+        /// </summary>
+        /// <param name="name">The name of the parameter.</param>
+        /// <param name="defaultValue">The value to use if there is no override. The kind of this value is the type of the parameter.</param>
+        /// <param name="descriptor">
+        /// Optional descriptor. The descriptor is copied, its name and type are
+        /// overwritten with the name and type of the parameter.
+        /// </param>
+        /// <returns>The declared parameter with its initial value.</returns>
+        /// <exception cref="ArgumentException">The name is null or empty, or the default value is null.</exception>
+        /// <exception cref="ParameterAlreadyDeclaredException">The parameter was already declared.</exception>
+        /// <exception cref="InvalidParameterTypeException">The override has a different type than the parameter.</exception>
         public ParameterRecord DeclareParameter(string name, IEnumerable<bool> defaultValue, ParameterDescriptor descriptor = null) =>
             _parameterHandler.DeclareParameter(name, defaultValue, descriptor);
 
+        /// <summary>
+        /// Declare a parameter with a default value.
+        /// If an override for the parameter was passed via command line
+        /// arguments or a parameter file (e.g. <c>--ros-args -p name:=value</c>),
+        /// the override is used instead of the default value. Overrides are
+        /// matched for the fully qualified node name and for <c>/**</c>.
+        /// </summary>
+        /// <param name="name">The name of the parameter.</param>
+        /// <param name="defaultValue">The value to use if there is no override. The kind of this value is the type of the parameter.</param>
+        /// <param name="descriptor">
+        /// Optional descriptor. The descriptor is copied, its name and type are
+        /// overwritten with the name and type of the parameter.
+        /// </param>
+        /// <returns>The declared parameter with its initial value.</returns>
+        /// <exception cref="ArgumentException">The name is null or empty, or the default value is null.</exception>
+        /// <exception cref="ParameterAlreadyDeclaredException">The parameter was already declared.</exception>
+        /// <exception cref="InvalidParameterTypeException">The override has a different type than the parameter.</exception>
         public ParameterRecord DeclareParameter(string name, IEnumerable<long> defaultValue, ParameterDescriptor descriptor = null) =>
             _parameterHandler.DeclareParameter(name, defaultValue, descriptor);
 
+        /// <summary>
+        /// Declare a parameter with a default value.
+        /// If an override for the parameter was passed via command line
+        /// arguments or a parameter file (e.g. <c>--ros-args -p name:=value</c>),
+        /// the override is used instead of the default value. Overrides are
+        /// matched for the fully qualified node name and for <c>/**</c>.
+        /// </summary>
+        /// <param name="name">The name of the parameter.</param>
+        /// <param name="defaultValue">The value to use if there is no override. The kind of this value is the type of the parameter.</param>
+        /// <param name="descriptor">
+        /// Optional descriptor. The descriptor is copied, its name and type are
+        /// overwritten with the name and type of the parameter.
+        /// </param>
+        /// <returns>The declared parameter with its initial value.</returns>
+        /// <exception cref="ArgumentException">The name is null or empty, or the default value is null.</exception>
+        /// <exception cref="ParameterAlreadyDeclaredException">The parameter was already declared.</exception>
+        /// <exception cref="InvalidParameterTypeException">The override has a different type than the parameter.</exception>
         public ParameterRecord DeclareParameter(string name, IEnumerable<double> defaultValue, ParameterDescriptor descriptor = null) =>
             _parameterHandler.DeclareParameter(name, defaultValue, descriptor);
 
+        /// <summary>
+        /// Declare a parameter with a default value.
+        /// If an override for the parameter was passed via command line
+        /// arguments or a parameter file (e.g. <c>--ros-args -p name:=value</c>),
+        /// the override is used instead of the default value. Overrides are
+        /// matched for the fully qualified node name and for <c>/**</c>.
+        /// </summary>
+        /// <param name="name">The name of the parameter.</param>
+        /// <param name="defaultValue">The value to use if there is no override. The kind of this value is the type of the parameter.</param>
+        /// <param name="descriptor">
+        /// Optional descriptor. The descriptor is copied, its name and type are
+        /// overwritten with the name and type of the parameter.
+        /// </param>
+        /// <returns>The declared parameter with its initial value.</returns>
+        /// <exception cref="ArgumentException">The name is null or empty, or the default value is null or contains null.</exception>
+        /// <exception cref="ParameterAlreadyDeclaredException">The parameter was already declared.</exception>
+        /// <exception cref="InvalidParameterTypeException">The override has a different type than the parameter.</exception>
         public ParameterRecord DeclareParameter(string name, IEnumerable<string> defaultValue, ParameterDescriptor descriptor = null) =>
             _parameterHandler.DeclareParameter(name, defaultValue, descriptor);
 
+        /// <summary>
+        /// Undeclare a parameter.
+        /// </summary>
+        /// <exception cref="ParameterNotDeclaredException">The parameter is not declared.</exception>
+        /// <exception cref="ParameterImmutableException">The parameter is read-only.</exception>
         public void UndeclareParameter(string name) => _parameterHandler.UndeclareParameter(name);
 
+        /// <summary>
+        /// Get the current values of multiple parameters.
+        /// </summary>
+        /// <exception cref="ParameterNotDeclaredException">One of the parameters is not declared.</exception>
         public IReadOnlyList<ParameterRecord> GetParameters(IEnumerable<string> names) => _parameterHandler.GetParameters(names);
 
+        /// <summary>
+        /// Get the current value of a parameter.
+        /// </summary>
+        /// <exception cref="ParameterNotDeclaredException">The parameter is not declared.</exception>
         public ParameterRecord GetParameter(string name) => _parameterHandler.GetParameter(name);
 
+        /// <summary>
+        /// Set multiple parameters one after another.
+        /// Each parameter is set independently, see <see cref="SetParameter(ParameterRecord)"/>.
+        /// </summary>
+        /// <returns>One result per parameter, in the same order.</returns>
         public IReadOnlyList<SetParametersResult> SetParameters(IEnumerable<ParameterRecord> parameters) =>
             _parameterHandler.SetParameters(parameters);
 
+        /// <summary>
+        /// Set multiple parameters at once. Either all or none of the parameters are set.
+        /// </summary>
+        /// <returns>
+        /// The result, <see cref="SetParametersResult.Successful"/> is false with a
+        /// <see cref="SetParametersResult.Reason"/> if one of the parameters is read-only
+        /// or the kind of the value doesn't match the type of the parameter.
+        /// </returns>
+        /// <exception cref="ParameterNotDeclaredException">One of the parameters is not declared.</exception>
         public SetParametersResult SetParametersAtomically(IEnumerable<ParameterRecord> parameters) =>
             _parameterHandler.SetParametersAtomically(parameters);
 
+        /// <summary>
+        /// Set a parameter.
+        /// Setting the parameter <c>use_sim_time</c> creates or destroys the
+        /// subscription to <c>/clock</c>. Don't set it from within a
+        /// subscription callback of this node.
+        /// </summary>
+        /// <returns>
+        /// The result, <see cref="SetParametersResult.Successful"/> is false with a
+        /// <see cref="SetParametersResult.Reason"/> if the parameter is read-only
+        /// or the kind of the value doesn't match the type of the parameter.
+        /// </returns>
+        /// <exception cref="ParameterNotDeclaredException">The parameter is not declared.</exception>
         public SetParametersResult SetParameter(ParameterRecord parameter) => _parameterHandler.SetParameter(parameter);
 
+        /// <summary>
+        /// Check if a parameter is declared.
+        /// </summary>
         public bool HasParameter(string name) => _parameterHandler.HasParameter(name);
 
+        /// <summary>
+        /// List the names of declared parameters, same semantics as the
+        /// <c>~/list_parameters</c> service and rclcpp.
+        /// </summary>
+        /// <param name="prefixes">Only list parameters with one of these prefixes. Empty to list all parameters.</param>
+        /// <param name="depth">
+        /// The maximum number of separators ('.') in the parameter names relative to the prefix.
+        /// <see cref="rcl_interfaces.srv.ListParameters_Request.DEPTH_RECURSIVE"/> (0) means unlimited depth.
+        /// </param>
         public ListParametersResult ListParameters(IEnumerable<string> prefixes, int depth) =>
             _parameterHandler.ListParameters(prefixes, depth);
 
+        /// <summary>
+        /// Add a callback that gets triggered after parameters are set successfully.
+        /// The callback also gets triggered after a parameter is declared.
+        /// Callbacks are invoked in order of registration. An exception thrown
+        /// by a callback is passed to the caller of the declare or set method,
+        /// the parameters are already set at this point. Don't set parameters
+        /// from within the callback, there is no recursion guard like in rclcpp.
+        /// </summary>
+        /// <param name="callback">The action to be invoked when parameters are set successfully.</param>
+        /// <returns>An <see cref="IDisposable"/> that should be disposed to stop listening for changes.</returns>
         public IDisposable AddPostSetParametersCallback(Action<IReadOnlyList<ParameterRecord>> callback) =>
             _parameterHandler.AddPostSetParametersCallback(callback);
 
