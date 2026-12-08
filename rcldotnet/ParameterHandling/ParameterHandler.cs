@@ -153,22 +153,29 @@ namespace ROS2
         {
             if (!RCLdotnet.HasGlobalParameterOverrides) return false;
 
-            bool overrideExists = false;
+            ParameterDelegates.LookupResult lookupResult;
 
             using (SafeHandle messageHandle = MessageStaticMemberCache<ParameterValue>.CreateMessageHandle())
             {
                 RCLdotnet.WriteToMessageHandle(parameterOverride, messageHandle);
-                overrideExists = ParameterDelegates.native_rcl_try_get_parameter(messageHandle, RCLdotnet.GlobalParameterOverrideHandle, _node.Handle, name) != 0;
-                if (overrideExists)
+                lookupResult = (ParameterDelegates.LookupResult)ParameterDelegates.native_rcl_try_get_parameter(messageHandle, RCLdotnet.GlobalParameterOverrideHandle, _node.Handle, name);
+                if (lookupResult == ParameterDelegates.LookupResult.Found)
                 {
-                    // Avoid reading from the message handle if the parameter is
-                    // not overridden as null checks or failed allocations in
-                    // native_rcl_try_get_parameter return false as well.
+                    // Only read from the message handle if the parameter is
+                    // overridden, as the value is not valid otherwise.
                     RCLdotnet.ReadFromMessageHandle(parameterOverride, messageHandle);
                 }
             }
 
-            return overrideExists;
+            switch (lookupResult)
+            {
+                case ParameterDelegates.LookupResult.Found:
+                    return true;
+                case ParameterDelegates.LookupResult.TypeMismatch:
+                    throw new InvalidParameterTypeException(name, $"The override for parameter \"{name}\" doesn't match the declared type {(ParameterKind)parameterOverride.Type}!");
+                default:
+                    return false;
+            }
         }
 
         private void DeclareParameter(string name, byte typeCode, Action<ParameterValue> assignDefaultCallback, ParameterDescriptor descriptor = null)

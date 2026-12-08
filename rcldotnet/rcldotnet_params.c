@@ -113,7 +113,7 @@ static bool rcldotnet_params_copy_yaml_string_array_to_parameter_string_array(
   return true;
 }
 
-static bool rcldotnet_params_try_get_parameter_from_node_params(const rcl_node_params_t *node_params, const char *name, rcl_interfaces__msg__ParameterValue *param_value) {
+static rcldotnet_params_lookup_result_t rcldotnet_params_try_get_parameter_from_node_params(const rcl_node_params_t *node_params, const char *name, rcl_interfaces__msg__ParameterValue *param_value) {
   size_t param_index = 0;
   for (; param_index < node_params->num_params; param_index++) {
     if (strcmp(name, node_params->parameter_names[param_index]) == 0) {
@@ -122,79 +122,81 @@ static bool rcldotnet_params_try_get_parameter_from_node_params(const rcl_node_p
   }
 
   if (param_index >= node_params->num_params) {
-    return false;
+    return RCLDOTNET_PARAMS_NOT_FOUND;
   }
 
   rcl_variant_t *rcl_param_value = &node_params->parameter_values[param_index];
   bool ret;
 
-  // If the parameter is found, but the type from args or yaml does not match,
-  // don't copy the value but return true to not use the default value specified
-  // in declare parameters. This is how rclpy does it.
-  // If null checks or allocations fail, return false.
+  // If the parameter is found, but the type from args or yaml does not match
+  // the declared type, return RCLDOTNET_PARAMS_TYPE_MISMATCH so the caller can
+  // report an error. rclcpp and rclpy (since Galactic) throw an
+  // InvalidParameterTypeException in this case for statically typed parameters.
+  // If allocations fail, return RCLDOTNET_PARAMS_NOT_FOUND.
   switch (param_value->type) {
     case rcl_interfaces__msg__ParameterType__PARAMETER_BOOL:
-      if (rcl_param_value->bool_value == NULL) return true;
+      if (rcl_param_value->bool_value == NULL) return RCLDOTNET_PARAMS_TYPE_MISMATCH;
       param_value->bool_value = *rcl_param_value->bool_value;
     break;
     case rcl_interfaces__msg__ParameterType__PARAMETER_INTEGER:
-      if (rcl_param_value->integer_value == NULL) return true;
+      if (rcl_param_value->integer_value == NULL) return RCLDOTNET_PARAMS_TYPE_MISMATCH;
       param_value->integer_value = *rcl_param_value->integer_value;
     break;
     case rcl_interfaces__msg__ParameterType__PARAMETER_DOUBLE:
-      if (rcl_param_value->double_value == NULL) return true;
+      if (rcl_param_value->double_value == NULL) return RCLDOTNET_PARAMS_TYPE_MISMATCH;
       param_value->double_value = *rcl_param_value->double_value;
     break;
     case rcl_interfaces__msg__ParameterType__PARAMETER_STRING:
-      if (rcl_param_value->string_value == NULL) return true;
+      if (rcl_param_value->string_value == NULL) return RCLDOTNET_PARAMS_TYPE_MISMATCH;
       ret = rosidl_runtime_c__String__assign(&param_value->string_value, rcl_param_value->string_value);
-      if (!ret) return false;
+      if (!ret) return RCLDOTNET_PARAMS_NOT_FOUND;
     break;
     case rcl_interfaces__msg__ParameterType__PARAMETER_BYTE_ARRAY:
       // Byte array parameter loading from YAML not implemented in RCL.
-      //if (rcl_param_value->byte_array_value == NULL) return true;
+      //if (rcl_param_value->byte_array_value == NULL) return RCLDOTNET_PARAMS_TYPE_MISMATCH;
       //ret = rcldotnet_params_copy_yaml_array_to_parameter_array((rosidl_runtime_c__void__Sequence *)&param_value->byte_array_value, (rcldotnet_void_array_t *)rcl_param_value->byte_array_value, sizeof(char));
-      //if (!ret) return false;
+      //if (!ret) return RCLDOTNET_PARAMS_NOT_FOUND;
     break;
     case rcl_interfaces__msg__ParameterType__PARAMETER_BOOL_ARRAY:
-      if (rcl_param_value->bool_array_value == NULL) return true;
+      if (rcl_param_value->bool_array_value == NULL) return RCLDOTNET_PARAMS_TYPE_MISMATCH;
       ret = rcldotnet_params_copy_yaml_array_to_parameter_array((rosidl_runtime_c__void__Sequence *)&param_value->bool_array_value, (rcldotnet_void_array_t *)rcl_param_value->bool_array_value, sizeof(bool));
-      if (!ret) return false;
+      if (!ret) return RCLDOTNET_PARAMS_NOT_FOUND;
     break;
     case rcl_interfaces__msg__ParameterType__PARAMETER_INTEGER_ARRAY:
-      if (rcl_param_value->integer_array_value == NULL) return true;
+      if (rcl_param_value->integer_array_value == NULL) return RCLDOTNET_PARAMS_TYPE_MISMATCH;
       ret = rcldotnet_params_copy_yaml_array_to_parameter_array((rosidl_runtime_c__void__Sequence *)&param_value->integer_array_value, (rcldotnet_void_array_t *)rcl_param_value->integer_array_value, sizeof(int64_t));
-      if (!ret) return false;
+      if (!ret) return RCLDOTNET_PARAMS_NOT_FOUND;
     break;
     case rcl_interfaces__msg__ParameterType__PARAMETER_DOUBLE_ARRAY:
-      if (rcl_param_value->double_array_value == NULL) return true;
+      if (rcl_param_value->double_array_value == NULL) return RCLDOTNET_PARAMS_TYPE_MISMATCH;
       ret = rcldotnet_params_copy_yaml_array_to_parameter_array((rosidl_runtime_c__void__Sequence *)&param_value->double_array_value, (rcldotnet_void_array_t *)rcl_param_value->double_array_value, sizeof(double));
-      if (!ret) return false;
+      if (!ret) return RCLDOTNET_PARAMS_NOT_FOUND;
     break;
     case rcl_interfaces__msg__ParameterType__PARAMETER_STRING_ARRAY:
-      if (rcl_param_value->string_array_value == NULL) return true;
+      if (rcl_param_value->string_array_value == NULL) return RCLDOTNET_PARAMS_TYPE_MISMATCH;
       ret = rcldotnet_params_copy_yaml_string_array_to_parameter_string_array(&param_value->string_array_value, rcl_param_value->string_array_value);
-      if (!ret) return false;
+      if (!ret) return RCLDOTNET_PARAMS_NOT_FOUND;
     break;
   }
 
-  return true;
+  return RCLDOTNET_PARAMS_FOUND;
 }
 
-int32_t /* bool */ native_rcl_try_get_parameter(void *param_value_handle, const void *params_handle, const void *node_handle, const char *name) {
-  if (params_handle == NULL) return false;
+int32_t native_rcl_try_get_parameter(void *param_value_handle, const void *params_handle, const void *node_handle, const char *name) {
+  if (params_handle == NULL) return RCLDOTNET_PARAMS_NOT_FOUND;
 
   rcl_interfaces__msg__ParameterValue *param_value = (rcl_interfaces__msg__ParameterValue *)param_value_handle;
   const rcl_params_t *rcl_params = (const rcl_params_t *)params_handle;
   const rcl_node_t *node = (const rcl_node_t *)node_handle;
   const char *node_name = rcl_node_get_fully_qualified_name(node);
-  if (node_name == NULL) return false;
+  if (node_name == NULL) return RCLDOTNET_PARAMS_NOT_FOUND;
 
   // First check if there is an override which matches the fully qualified node name.
   for (size_t i = 0; i < rcl_params->num_nodes; i++) {
     if (strcmp(node_name, rcl_params->node_names[i]) == 0) {
-      if (rcldotnet_params_try_get_parameter_from_node_params(&rcl_params->params[i], name, param_value)) {
-        return true;
+      rcldotnet_params_lookup_result_t result = rcldotnet_params_try_get_parameter_from_node_params(&rcl_params->params[i], name, param_value);
+      if (result != RCLDOTNET_PARAMS_NOT_FOUND) {
+        return result;
       }
     }
   }
@@ -202,11 +204,12 @@ int32_t /* bool */ native_rcl_try_get_parameter(void *param_value_handle, const 
   // Then check if there is a global override.
   for (size_t i = 0; i < rcl_params->num_nodes; i++) {
     if (strcmp("/**", rcl_params->node_names[i]) == 0) {
-      if (rcldotnet_params_try_get_parameter_from_node_params(&rcl_params->params[i], name, param_value)) {
-        return true;
+      rcldotnet_params_lookup_result_t result = rcldotnet_params_try_get_parameter_from_node_params(&rcl_params->params[i], name, param_value);
+      if (result != RCLDOTNET_PARAMS_NOT_FOUND) {
+        return result;
       }
     }
   }
 
-  return false;
+  return RCLDOTNET_PARAMS_NOT_FOUND;
 }

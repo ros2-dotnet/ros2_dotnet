@@ -20,7 +20,15 @@
 RCLDOTNET_EXPORT
 void RCLDOTNET_CDECL native_rcl_destroy_rcl_params(void *rcl_params);
 
+typedef enum rcldotnet_params_lookup_result_e {
+  RCLDOTNET_PARAMS_NOT_FOUND = 0,
+  RCLDOTNET_PARAMS_FOUND = 1,
+  RCLDOTNET_PARAMS_TYPE_MISMATCH = 2,
+} rcldotnet_params_lookup_result_t;
+
+// Returns a rcldotnet_params_lookup_result_t value. The value in
+// param_value_handle is only valid for RCLDOTNET_PARAMS_FOUND.
 RCLDOTNET_EXPORT
-int32_t /* bool */ RCLDOTNET_CDECL native_rcl_try_get_parameter(void *param_value_handle, const void *params_handle, const void *node_handle, const char *name);
+int32_t RCLDOTNET_CDECL native_rcl_try_get_parameter(void *param_value_handle, const void *params_handle, const void *node_handle, const char *name);
 
 #endif // RCLDOTNET_PARAMS_H

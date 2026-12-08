@@ -32,6 +32,14 @@ namespace ROS2.ParameterHandling {
 
         internal static NativeRCLTryGetParameterType native_rcl_try_get_parameter = null;
 
+        // Must match rcldotnet_params_lookup_result_t in rcldotnet_params.h.
+        internal enum LookupResult
+        {
+            NotFound = 0,
+            Found = 1,
+            TypeMismatch = 2,
+        }
+
         static ParameterDelegates()
         {
             _dllLoadUtils = DllLoadUtilsFactory.GetDllLoadUtils();
