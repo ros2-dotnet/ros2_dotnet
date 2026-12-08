@@ -190,8 +190,13 @@ namespace ROS2
             }
         }
 
-        private void DeclareParameter(string name, byte typeCode, Action<ParameterValue> assignDefaultCallback, ParameterDescriptor descriptor = null)
+        private ParameterRecord DeclareParameter(string name, byte typeCode, Action<ParameterValue> assignDefaultCallback, ParameterDescriptor descriptor = null)
         {
+            // rclcpp and rclpy reject empty names as well. The other naming
+            // rules (allowed characters, separators) are not validated yet.
+            if (name == null) throw new ArgumentNullException(nameof(name));
+            if (name.Length == 0) throw new ArgumentException("The parameter name must not be empty.", nameof(name));
+
             if (descriptor == null)
             {
                 descriptor = new ParameterDescriptor
@@ -199,6 +204,19 @@ namespace ROS2
                     Name = name,
                     Type = typeCode
                 };
+            }
+            else
+            {
+                // Copy the descriptor to avoid mutation of the internal storage via mutable object.
+                descriptor = RCLdotnet.DeepCopyMessage(descriptor);
+
+                // Override the name and type in the provided descriptor.
+                // rclpy and rclcpp do this in here:
+                // - https://github.com/ros2/rclpy/blob/4e8b071127228d5dace5aebf61d02260ecb91253/rclpy/rclpy/node.py#L1303
+                // - https://github.com/ros2/rclcpp/blob/a0a2a067d84fd6a38ab4f71b691d51ca5aa97ba5/rclcpp/src/rclcpp/node_interfaces/node_parameters.cpp#L460
+                // - https://github.com/ros2/rclcpp/blob/a0a2a067d84fd6a38ab4f71b691d51ca5aa97ba5/rclcpp/src/rclcpp/node_interfaces/node_parameters.cpp#L287-L289
+                descriptor.Name = name;
+                descriptor.Type = typeCode;
             }
 
             // This check doesn't happen atomically, but so is it in rclcpp and
@@ -213,6 +231,9 @@ namespace ROS2
             Parameter declaredParameter = new Parameter { Name = name, Value = declaredValue };
             if (!TryGetParameterOverride(name, declaredValue))
             {
+                // The callback assures the provided value is copied to avoid
+                // mutation of the internal parameter values via mutable
+                // objects.
                 assignDefaultCallback?.Invoke(declaredParameter.Value);
             }
 
@@ -228,69 +249,83 @@ namespace ROS2
                 IReadOnlyList<ParameterRecord> parameterObjects = new List<ParameterRecord> { ParameterRecord.CreateFromMessage(declaredParameter) }.AsReadOnly();
                 postSetParametersCallbacks.Invoke(parameterObjects);
             }
+
+            return ParameterRecord.CreateFromMessage(declaredParameter);
         }
 
-        public void DeclareParameter(string name, bool defaultValue = false, ParameterDescriptor descriptor = null)
+        public ParameterRecord DeclareParameter(string name, bool defaultValue, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, ParameterType.PARAMETER_BOOL, value => { value.BoolValue = defaultValue; }, descriptor);
+            return DeclareParameter(name, ParameterType.PARAMETER_BOOL, value => { value.BoolValue = defaultValue; }, descriptor);
         }
 
-        public void DeclareParameter(string name, int defaultValue = 0, ParameterDescriptor descriptor = null) => DeclareParameter(name, (long)defaultValue, descriptor);
-
-        public void DeclareParameter(string name, long defaultValue = 0L, ParameterDescriptor descriptor = null)
+        public ParameterRecord DeclareParameter(string name, long defaultValue, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, ParameterType.PARAMETER_INTEGER, value => { value.IntegerValue = defaultValue; }, descriptor);
+            return DeclareParameter(name, ParameterType.PARAMETER_INTEGER, value => { value.IntegerValue = defaultValue; }, descriptor);
         }
 
-        public void DeclareParameter(string name, float defaultValue = 0.0f, ParameterDescriptor descriptor = null) => DeclareParameter(name, (double)defaultValue, descriptor);
-
-        public void DeclareParameter(string name, double defaultValue = 0.0, ParameterDescriptor descriptor = null)
+        public ParameterRecord DeclareParameter(string name, double defaultValue, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, ParameterType.PARAMETER_DOUBLE, value => { value.DoubleValue = defaultValue; }, descriptor);
+            return DeclareParameter(name, ParameterType.PARAMETER_DOUBLE, value => { value.DoubleValue = defaultValue; }, descriptor);
         }
 
-        public void DeclareParameter(string name, string defaultValue = "", ParameterDescriptor descriptor = null)
+        public ParameterRecord DeclareParameter(string name, string defaultValue, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, ParameterType.PARAMETER_STRING, value => { value.StringValue = defaultValue; }, descriptor);
+            if (defaultValue == null) throw new ArgumentNullException(nameof(defaultValue));
+
+            return DeclareParameter(name, ParameterType.PARAMETER_STRING, value => { value.StringValue = defaultValue; }, descriptor);
         }
 
-        public void DeclareParameter(string name, IEnumerable<byte> defaultValue = null, ParameterDescriptor descriptor = null)
+        public ParameterRecord DeclareParameter(string name, IEnumerable<byte> defaultValue, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, ParameterType.PARAMETER_BYTE_ARRAY, value =>
+            if (defaultValue == null) throw new ArgumentNullException(nameof(defaultValue));
+
+            return DeclareParameter(name, ParameterType.PARAMETER_BYTE_ARRAY, value =>
             {
-                if (defaultValue != null) value.ByteArrayValue.AddRange(defaultValue);
+                value.ByteArrayValue.AddRange(defaultValue);
             }, descriptor);
         }
 
-        public void DeclareParameter(string name, IEnumerable<bool> defaultValue = null, ParameterDescriptor descriptor = null)
+        public ParameterRecord DeclareParameter(string name, IEnumerable<bool> defaultValue, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, ParameterType.PARAMETER_BOOL_ARRAY, value =>
+            if (defaultValue == null) throw new ArgumentNullException(nameof(defaultValue));
+
+            return DeclareParameter(name, ParameterType.PARAMETER_BOOL_ARRAY, value =>
             {
-                if (defaultValue != null) value.BoolArrayValue.AddRange(defaultValue);
+                value.BoolArrayValue.AddRange(defaultValue);
             }, descriptor);
         }
 
-        public void DeclareParameter(string name, IEnumerable<long> defaultValue = null, ParameterDescriptor descriptor = null)
+        public ParameterRecord DeclareParameter(string name, IEnumerable<long> defaultValue, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, ParameterType.PARAMETER_INTEGER_ARRAY, value =>
+            if (defaultValue == null) throw new ArgumentNullException(nameof(defaultValue));
+
+            return DeclareParameter(name, ParameterType.PARAMETER_INTEGER_ARRAY, value =>
             {
-                if (defaultValue != null) value.IntegerArrayValue.AddRange(defaultValue);
+                value.IntegerArrayValue.AddRange(defaultValue);
             }, descriptor);
         }
 
-        public void DeclareParameter(string name, IEnumerable<double> defaultValue = null, ParameterDescriptor descriptor = null)
+        public ParameterRecord DeclareParameter(string name, IEnumerable<double> defaultValue, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, ParameterType.PARAMETER_DOUBLE_ARRAY, value =>
+            if (defaultValue == null) throw new ArgumentNullException(nameof(defaultValue));
+
+            return DeclareParameter(name, ParameterType.PARAMETER_DOUBLE_ARRAY, value =>
             {
-                if (defaultValue != null) value.DoubleArrayValue.AddRange(defaultValue);
+                value.DoubleArrayValue.AddRange(defaultValue);
             }, descriptor);
         }
 
-        public void DeclareParameter(string name, IEnumerable<string> defaultValue = null, ParameterDescriptor descriptor = null)
+        public ParameterRecord DeclareParameter(string name, IEnumerable<string> defaultValue, ParameterDescriptor descriptor = null)
         {
-            DeclareParameter(name, ParameterType.PARAMETER_STRING_ARRAY, value =>
+            if (defaultValue == null) throw new ArgumentNullException(nameof(defaultValue));
+
+            // null elements can't be converted to a message.
+            List<string> values = defaultValue.ToList();
+            if (values.Contains(null)) throw new ArgumentException("The default value must not contain null.", nameof(defaultValue));
+
+            return DeclareParameter(name, ParameterType.PARAMETER_STRING_ARRAY, value =>
             {
-                if (defaultValue != null) value.StringArrayValue.AddRange(defaultValue);
+                value.StringArrayValue.AddRange(values);
             }, descriptor);
         }
 
