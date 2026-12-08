@@ -15,6 +15,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Runtime.InteropServices;
 using rcl_interfaces.msg;
@@ -26,7 +27,9 @@ namespace ROS2
     internal class ParameterHandler
     {
         private readonly Node _node;
-        private readonly IDictionary<string, Parameter> _parameters = new Dictionary<string, Parameter>();
+        // ParameterRecord is immutable, so the stored records can be passed to
+        // callers and callbacks without copying.
+        private readonly IDictionary<string, ParameterRecord> _parameters = new Dictionary<string, ParameterRecord>();
         private readonly IDictionary<string, ParameterDescriptor> _descriptors = new Dictionary<string, ParameterDescriptor>();
 
         private readonly Publisher<ParameterEvent> _publisherEvent;
@@ -71,9 +74,9 @@ namespace ROS2
         {
             foreach (string name in request.Names)
             {
-                if (_parameters.TryGetValue(name, out Parameter parameter))
+                if (_parameters.TryGetValue(name, out ParameterRecord parameter))
                 {
-                    response.Types.Add(parameter.Value.Type);
+                    response.Types.Add((byte)parameter.Kind);
                 }
                 else
                 {
@@ -88,9 +91,9 @@ namespace ROS2
         {
             foreach (string parameterName in request.Names)
             {
-                if (_parameters.TryGetValue(parameterName, out Parameter parameter))
+                if (_parameters.TryGetValue(parameterName, out ParameterRecord parameter))
                 {
-                    response.Values.Add(parameter.Value);
+                    response.Values.Add(parameter.ToMessage().Value);
                 }
                 else
                 {
@@ -137,10 +140,12 @@ namespace ROS2
 
         private SetParametersResult SetParametersAtomicallyFromService(List<Parameter> parameters)
         {
+            List<ParameterRecord> records;
             SetParametersResult result;
             try
             {
-                result = ApplyParametersAtomically(parameters);
+                records = parameters.Select(ParameterRecord.CreateFromMessage).ToList();
+                result = ApplyParametersAtomically(records);
             }
             catch (Exception ex)
             {
@@ -155,7 +160,7 @@ namespace ROS2
             {
                 try
                 {
-                    InvokePostSetParametersCallbacks(parameters);
+                    InvokePostSetParametersCallbacks(records);
                 }
                 catch (Exception)
                 {
@@ -190,62 +195,67 @@ namespace ROS2
             };
         }
 
-        private void PublishParametersDeclaredEvent(List<Parameter> parameters)
+        private void PublishParametersDeclaredEvent(IEnumerable<ParameterRecord> parameters)
         {
             ParameterEvent parameterEvent = GenerateParameterEventMessage();
-            parameterEvent.NewParameters.AddRange(parameters);
+            parameterEvent.NewParameters.AddRange(parameters.Select(parameter => parameter.ToMessage()));
             _publisherEvent.Publish(parameterEvent);
         }
 
-        private void PublishParametersChangedEvent(IEnumerable<Parameter> parameters)
+        private void PublishParametersChangedEvent(IEnumerable<ParameterRecord> parameters)
         {
             ParameterEvent parameterEvent = GenerateParameterEventMessage();
-            parameterEvent.ChangedParameters.AddRange(parameters);
+            parameterEvent.ChangedParameters.AddRange(parameters.Select(parameter => parameter.ToMessage()));
             _publisherEvent.Publish(parameterEvent);
         }
 
-        private void PublishParametersDeletedEvent(IEnumerable<Parameter> parameters)
+        private void PublishParametersDeletedEvent(IEnumerable<ParameterRecord> parameters)
         {
             ParameterEvent parameterEvent = GenerateParameterEventMessage();
-            parameterEvent.DeletedParameters.AddRange(parameters);
+            parameterEvent.DeletedParameters.AddRange(parameters.Select(parameter => parameter.ToMessage()));
             _publisherEvent.Publish(parameterEvent);
         }
 
-        private bool TryGetParameterOverride(string name, ParameterValue parameterOverride)
+        private bool TryGetParameterOverride(string name, byte typeCode, out ParameterRecord parameterOverride)
         {
+            parameterOverride = null;
             if (!RCLdotnet.HasGlobalParameterOverrides) return false;
 
+            ParameterValue overrideValue = new ParameterValue { Type = typeCode };
             ParameterDelegates.LookupResult lookupResult;
 
             using (SafeHandle messageHandle = MessageStaticMemberCache<ParameterValue>.CreateMessageHandle())
             {
-                RCLdotnet.WriteToMessageHandle(parameterOverride, messageHandle);
+                RCLdotnet.WriteToMessageHandle(overrideValue, messageHandle);
                 lookupResult = (ParameterDelegates.LookupResult)ParameterDelegates.native_rcl_try_get_parameter(messageHandle, RCLdotnet.GlobalParameterOverrideHandle, _node.Handle, name);
                 if (lookupResult == ParameterDelegates.LookupResult.Found)
                 {
                     // Only read from the message handle if the parameter is
                     // overridden, as the value is not valid otherwise.
-                    RCLdotnet.ReadFromMessageHandle(parameterOverride, messageHandle);
+                    RCLdotnet.ReadFromMessageHandle(overrideValue, messageHandle);
                 }
             }
 
             switch (lookupResult)
             {
                 case ParameterDelegates.LookupResult.Found:
+                    parameterOverride = ParameterRecord.CreateFromMessage(new Parameter { Name = name, Value = overrideValue });
                     return true;
                 case ParameterDelegates.LookupResult.TypeMismatch:
-                    throw new InvalidParameterTypeException(name, $"The override for parameter \"{name}\" doesn't match the declared type {(ParameterKind)parameterOverride.Type}!");
+                    throw new InvalidParameterTypeException(name, $"The override for parameter \"{name}\" doesn't match the declared type {(ParameterKind)typeCode}!");
                 default:
                     return false;
             }
         }
 
-        private ParameterRecord DeclareParameter(string name, byte typeCode, Action<ParameterValue> assignDefaultCallback, ParameterDescriptor descriptor = null)
+        private ParameterRecord DeclareParameter(string name, ParameterKind kind, Func<ParameterRecord> createDefaultValue, ParameterDescriptor descriptor = null)
         {
             // rclcpp and rclpy reject empty names as well. The other naming
             // rules (allowed characters, separators) are not validated yet.
             if (name == null) throw new ArgumentNullException(nameof(name));
             if (name.Length == 0) throw new ArgumentException("The parameter name must not be empty.", nameof(name));
+
+            byte typeCode = (byte)kind;
 
             if (descriptor == null)
             {
@@ -272,111 +282,83 @@ namespace ROS2
             // This check doesn't happen atomically, but so is it in rclcpp and
             // rclpy as far as I can see as well. Maybe check if this should be
             // changed (upstream as well).
-            if (_parameters.TryGetValue(name, out Parameter parameter))
+            if (_parameters.ContainsKey(name))
             {
                 throw new ParameterAlreadyDeclaredException(name);
             }
 
-            ParameterValue declaredValue = new ParameterValue { Type = typeCode };
-            Parameter declaredParameter = new Parameter { Name = name, Value = declaredValue };
-            if (!TryGetParameterOverride(name, declaredValue))
+            if (!TryGetParameterOverride(name, typeCode, out ParameterRecord declaredParameter))
             {
-                // The callback assures the provided value is copied to avoid
-                // mutation of the internal parameter values via mutable
-                // objects.
-                assignDefaultCallback?.Invoke(declaredParameter.Value);
+                // ParameterRecord copies array values on creation, so the
+                // caller can't mutate the stored value.
+                declaredParameter = createDefaultValue();
             }
 
             _parameters.Add(name, declaredParameter);
             _descriptors.Add(name, descriptor);
 
-            PublishParametersDeclaredEvent(new List<Parameter> { declaredParameter });
+            var declaredParameters = new List<ParameterRecord> { declaredParameter }.AsReadOnly();
+            PublishParametersDeclaredEvent(declaredParameters);
+            InvokePostSetParametersCallbacks(declaredParameters);
 
-            // Copy into local variable to avoid races when another thread deregisters the last callback.
-            var postSetParametersCallbacks = _postSetParametersCallbacks;
-            if (postSetParametersCallbacks != null)
-            {
-                IReadOnlyList<ParameterRecord> parameterObjects = new List<ParameterRecord> { ParameterRecord.CreateFromMessage(declaredParameter) }.AsReadOnly();
-                postSetParametersCallbacks.Invoke(parameterObjects);
-            }
-
-            return ParameterRecord.CreateFromMessage(declaredParameter);
+            return declaredParameter;
         }
 
         public ParameterRecord DeclareParameter(string name, bool defaultValue, ParameterDescriptor descriptor = null)
         {
-            return DeclareParameter(name, ParameterType.PARAMETER_BOOL, value => { value.BoolValue = defaultValue; }, descriptor);
+            return DeclareParameter(name, ParameterKind.Bool, () => ParameterRecord.Create(name, defaultValue), descriptor);
         }
 
         public ParameterRecord DeclareParameter(string name, long defaultValue, ParameterDescriptor descriptor = null)
         {
-            return DeclareParameter(name, ParameterType.PARAMETER_INTEGER, value => { value.IntegerValue = defaultValue; }, descriptor);
+            return DeclareParameter(name, ParameterKind.Integer, () => ParameterRecord.Create(name, defaultValue), descriptor);
         }
 
         public ParameterRecord DeclareParameter(string name, double defaultValue, ParameterDescriptor descriptor = null)
         {
-            return DeclareParameter(name, ParameterType.PARAMETER_DOUBLE, value => { value.DoubleValue = defaultValue; }, descriptor);
+            return DeclareParameter(name, ParameterKind.Double, () => ParameterRecord.Create(name, defaultValue), descriptor);
         }
 
         public ParameterRecord DeclareParameter(string name, string defaultValue, ParameterDescriptor descriptor = null)
         {
             if (defaultValue == null) throw new ArgumentNullException(nameof(defaultValue));
 
-            return DeclareParameter(name, ParameterType.PARAMETER_STRING, value => { value.StringValue = defaultValue; }, descriptor);
+            return DeclareParameter(name, ParameterKind.String, () => ParameterRecord.Create(name, defaultValue), descriptor);
         }
 
         public ParameterRecord DeclareParameter(string name, IEnumerable<byte> defaultValue, ParameterDescriptor descriptor = null)
         {
             if (defaultValue == null) throw new ArgumentNullException(nameof(defaultValue));
 
-            return DeclareParameter(name, ParameterType.PARAMETER_BYTE_ARRAY, value =>
-            {
-                value.ByteArrayValue.AddRange(defaultValue);
-            }, descriptor);
+            return DeclareParameter(name, ParameterKind.ByteArray, () => ParameterRecord.Create(name, defaultValue), descriptor);
         }
 
         public ParameterRecord DeclareParameter(string name, IEnumerable<bool> defaultValue, ParameterDescriptor descriptor = null)
         {
             if (defaultValue == null) throw new ArgumentNullException(nameof(defaultValue));
 
-            return DeclareParameter(name, ParameterType.PARAMETER_BOOL_ARRAY, value =>
-            {
-                value.BoolArrayValue.AddRange(defaultValue);
-            }, descriptor);
+            return DeclareParameter(name, ParameterKind.BoolArray, () => ParameterRecord.Create(name, defaultValue), descriptor);
         }
 
         public ParameterRecord DeclareParameter(string name, IEnumerable<long> defaultValue, ParameterDescriptor descriptor = null)
         {
             if (defaultValue == null) throw new ArgumentNullException(nameof(defaultValue));
 
-            return DeclareParameter(name, ParameterType.PARAMETER_INTEGER_ARRAY, value =>
-            {
-                value.IntegerArrayValue.AddRange(defaultValue);
-            }, descriptor);
+            return DeclareParameter(name, ParameterKind.IntegerArray, () => ParameterRecord.Create(name, defaultValue), descriptor);
         }
 
         public ParameterRecord DeclareParameter(string name, IEnumerable<double> defaultValue, ParameterDescriptor descriptor = null)
         {
             if (defaultValue == null) throw new ArgumentNullException(nameof(defaultValue));
 
-            return DeclareParameter(name, ParameterType.PARAMETER_DOUBLE_ARRAY, value =>
-            {
-                value.DoubleArrayValue.AddRange(defaultValue);
-            }, descriptor);
+            return DeclareParameter(name, ParameterKind.DoubleArray, () => ParameterRecord.Create(name, defaultValue), descriptor);
         }
 
         public ParameterRecord DeclareParameter(string name, IEnumerable<string> defaultValue, ParameterDescriptor descriptor = null)
         {
             if (defaultValue == null) throw new ArgumentNullException(nameof(defaultValue));
 
-            // null elements can't be converted to a message.
-            List<string> values = defaultValue.ToList();
-            if (values.Contains(null)) throw new ArgumentException("The default value must not contain null.", nameof(defaultValue));
-
-            return DeclareParameter(name, ParameterType.PARAMETER_STRING_ARRAY, value =>
-            {
-                value.StringArrayValue.AddRange(values);
-            }, descriptor);
+            return DeclareParameter(name, ParameterKind.StringArray, () => ParameterRecord.Create(name, defaultValue), descriptor);
         }
 
         public void UndeclareParameter(string name)
@@ -388,7 +370,7 @@ namespace ROS2
 
             if (descriptor.ReadOnly) throw new ParameterImmutableException(name);
 
-            Parameter parameter = _parameters[name];
+            ParameterRecord parameter = _parameters[name];
 
             _parameters.Remove(name);
             _descriptors.Remove(name);
@@ -397,16 +379,14 @@ namespace ROS2
             // parameter. Publish it anyway, as this is what the
             // deleted_parameters field is meant for, and it keeps tools
             // listening to /parameter_events in sync.
-            PublishParametersDeletedEvent(new List<Parameter> { parameter });
+            PublishParametersDeletedEvent(new List<ParameterRecord> { parameter });
         }
 
         public ParameterRecord GetParameter(string name)
         {
-            if (_parameters.TryGetValue(name, out Parameter parameter))
+            if (_parameters.TryGetValue(name, out ParameterRecord parameter))
             {
-                // Do a deep copy the parameter here to avoid mutation of the
-                // internal parameter values by the caller.
-                return ParameterRecord.CreateFromMessage(parameter);
+                return parameter;
             }
 
             throw new ParameterNotDeclaredException(name);
@@ -420,11 +400,9 @@ namespace ROS2
 
             foreach (string parameterName in names)
             {
-                if (_parameters.TryGetValue(parameterName, out Parameter parameter))
+                if (_parameters.TryGetValue(parameterName, out ParameterRecord parameter))
                 {
-                    // Do a deep copy the parameter here to avoid mutation of the
-                    // internal parameter values by the caller.
-                    results.Add(ParameterRecord.CreateFromMessage(parameter));
+                    results.Add(parameter);
                 }
                 else
                 {
@@ -439,10 +417,7 @@ namespace ROS2
         {
             if (parameter == null) throw new ArgumentNullException(nameof(parameter));
 
-            // Do a deep copy the parameter here to avoid mutation of the
-            // internal parameter values by the caller.
-            var convertedParameters = new List<Parameter> { parameter.ToMessage() };
-            return SetParametersAtomically(convertedParameters);
+            return SetParametersAtomically(new List<ParameterRecord> { parameter });
         }
 
         public IReadOnlyList<SetParametersResult> SetParameters(IEnumerable<ParameterRecord> parameters)
@@ -453,10 +428,9 @@ namespace ROS2
 
             foreach (ParameterRecord source in parameters)
             {
-                // Do a deep copy the parameter here to avoid mutation of the
-                // internal parameter values by the caller.
-                var convertedParameters = new List<Parameter> { source.ToMessage() };
-                results.Add(SetParametersAtomically(convertedParameters));
+                if (source == null) throw new ArgumentException("The parameters must not contain null.", nameof(parameters));
+
+                results.Add(SetParametersAtomically(new List<ParameterRecord> { source }));
             }
 
             return results;
@@ -466,16 +440,15 @@ namespace ROS2
         {
             if (parameters == null) throw new ArgumentNullException(nameof(parameters));
 
-            // Do a deep copy the parameter here to avoid mutation of the
-            // internal parameter values by the caller.
-            var convertedParameters = parameters
-                .Select(parameter => parameter.ToMessage())
-                .ToList();
+            // Copy the list, as the caller could modify it after this call.
+            // The records themselves are immutable.
+            List<ParameterRecord> parameterList = parameters.ToList();
+            if (parameterList.Contains(null)) throw new ArgumentException("The parameters must not contain null.", nameof(parameters));
 
-            return SetParametersAtomically(convertedParameters);
+            return SetParametersAtomically(parameterList);
         }
 
-        private SetParametersResult CheckParameterCompatibility(Parameter update)
+        private SetParametersResult CheckParameterCompatibility(ParameterRecord update)
         {
             SetParametersResult result = new SetParametersResult();
             if (!_descriptors.TryGetValue(update.Name, out ParameterDescriptor descriptor))
@@ -487,7 +460,7 @@ namespace ROS2
                 result.Successful = false;
                 result.Reason = $"Parameter \"{update.Name}\" cannot be set because it is read-only!";
             }
-            else if (update.Value.Type == ParameterType.PARAMETER_NOT_SET)
+            else if (update.Kind == ParameterKind.NotSet)
             {
                 // rclcpp (Foxy) undeclares parameters set to NOT_SET. Since
                 // Galactic this is only allowed for dynamically typed
@@ -495,10 +468,10 @@ namespace ROS2
                 result.Successful = false;
                 result.Reason = $"Cannot undeclare statically typed parameter \"{update.Name}\" by setting it to NOT_SET!";
             }
-            else if (update.Value.Type != descriptor.Type)
+            else if ((byte)update.Kind != descriptor.Type)
             {
                 result.Successful = false;
-                result.Reason = $"Wrong parameter type, parameter \"{update.Name}\" is of type {(ParameterKind)descriptor.Type}, setting it to {(ParameterKind)update.Value.Type} is not allowed!";
+                result.Reason = $"Wrong parameter type, parameter \"{update.Name}\" is of type {(ParameterKind)descriptor.Type}, setting it to {update.Kind} is not allowed!";
             }
             // TODO: Check value compatibility against ParameterDescriptor constraints.
             else
@@ -509,46 +482,7 @@ namespace ROS2
             return result;
         }
 
-        private void UpdateParameter(Parameter source)
-        {
-            Parameter target = _parameters[source.Name];
-
-            // The lists are already deep copied in the public methods.
-            switch (source.Value.Type)
-            {
-                case ParameterType.PARAMETER_BOOL:
-                    target.Value.BoolValue = source.Value.BoolValue;
-                    break;
-                case ParameterType.PARAMETER_INTEGER:
-                    target.Value.IntegerValue = source.Value.IntegerValue;
-                    break;
-                case ParameterType.PARAMETER_DOUBLE:
-                    target.Value.DoubleValue = source.Value.DoubleValue;
-                    break;
-                case ParameterType.PARAMETER_STRING:
-                    target.Value.StringValue = source.Value.StringValue;
-                    break;
-                case ParameterType.PARAMETER_BYTE_ARRAY:
-                    target.Value.ByteArrayValue = source.Value.ByteArrayValue;
-                    break;
-                case ParameterType.PARAMETER_BOOL_ARRAY:
-                    target.Value.BoolArrayValue = source.Value.BoolArrayValue;
-                    break;
-                case ParameterType.PARAMETER_INTEGER_ARRAY:
-                    target.Value.IntegerArrayValue = source.Value.IntegerArrayValue;
-                    break;
-                case ParameterType.PARAMETER_DOUBLE_ARRAY:
-                    target.Value.DoubleArrayValue = source.Value.DoubleArrayValue;
-                    break;
-                case ParameterType.PARAMETER_STRING_ARRAY:
-                    target.Value.StringArrayValue = source.Value.StringArrayValue;
-                    break;
-                default:
-                    throw new InvalidParameterTypeException(source.Name, $"Type code {source.Value.Type} is not a valid parameter type!");
-            }
-        }
-
-        private SetParametersResult SetParametersAtomically(List<Parameter> parameters)
+        private SetParametersResult SetParametersAtomically(List<ParameterRecord> parameters)
         {
             SetParametersResult result = ApplyParametersAtomically(parameters);
             if (result.Successful)
@@ -559,7 +493,7 @@ namespace ROS2
             return result;
         }
 
-        private SetParametersResult ApplyParametersAtomically(List<Parameter> parameters)
+        private SetParametersResult ApplyParametersAtomically(List<ParameterRecord> parameters)
         {
             // Nothing to do, avoid publishing an empty event.
             if (parameters.Count == 0)
@@ -569,7 +503,7 @@ namespace ROS2
 
             SetParametersResult result = new SetParametersResult();
 
-            foreach (Parameter source in parameters)
+            foreach (ParameterRecord source in parameters)
             {
                 result = CheckParameterCompatibility(source);
                 if (!result.Successful) break;
@@ -577,9 +511,9 @@ namespace ROS2
 
             if (!result.Successful) return result;
 
-            foreach (Parameter source in parameters)
+            foreach (ParameterRecord source in parameters)
             {
-                UpdateParameter(source);
+                _parameters[source.Name] = source;
             }
 
             PublishParametersChangedEvent(parameters);
@@ -587,7 +521,7 @@ namespace ROS2
             return result;
         }
 
-        private void InvokePostSetParametersCallbacks(List<Parameter> parameters)
+        private void InvokePostSetParametersCallbacks(IList<ParameterRecord> parameters)
         {
             if (parameters.Count == 0) return;
 
@@ -595,14 +529,10 @@ namespace ROS2
             var postSetParametersCallbacks = _postSetParametersCallbacks;
             if (postSetParametersCallbacks == null) return;
 
-            // Do a deep copy the parameters here to avoid mutation of the
-            // internal values by the callback.
-            IReadOnlyList<ParameterRecord> parameterObjects = parameters
-                .Select(message => ParameterRecord.CreateFromMessage(message))
-                .ToList()
-                .AsReadOnly();
-
-            postSetParametersCallbacks.Invoke(parameterObjects);
+            // The records are immutable, only wrap the list so the callbacks
+            // can't modify it.
+            var readOnlyParameters = parameters as ReadOnlyCollection<ParameterRecord> ?? new ReadOnlyCollection<ParameterRecord>(parameters);
+            postSetParametersCallbacks.Invoke(readOnlyParameters);
         }
 
         public bool HasParameter(string name) => _parameters.ContainsKey(name);
