@@ -54,7 +54,7 @@ int32_t native_rcl_create_clock_handle(void **clock_handle, int32_t clock_type) 
   rcl_clock_t *clock = malloc(sizeof(rcl_clock_t));
 
   rcl_ret_t ret = rcl_clock_init((rcl_clock_type_t)clock_type, clock, &allocator);
-  
+
   *clock_handle = (void *)clock;
   return ret;
 }
@@ -94,7 +94,7 @@ int32_t native_rcl_shutdown() {
   if (ret != RCL_RET_OK) {
     return ret;
   }
-  
+
   // TODO: Add a `SafeContextHandle` and manipulate it's reference count
   // in the child handles created from the context. This should be similar to
   // `SafeNodeHandle` being referenced by `SafePublisherHandle` for example.
@@ -786,11 +786,11 @@ int32_t native_rcl_create_timer_handle(void **timer_handle, void *clock_handle, 
   rcl_allocator_t allocator = rcl_get_default_allocator();
   rcl_timer_t *timer = malloc(sizeof(rcl_timer_t));
   *timer = rcl_get_zero_initialized_timer();
-  
+
   rcl_clock_t *clock = (rcl_clock_t *)clock_handle;
 
   rcl_ret_t ret = rcl_timer_init(timer, clock, &context, period, callback, allocator);
-  
+
   *timer_handle = (void *)timer;
   return ret;
 }

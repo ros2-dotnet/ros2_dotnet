@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <string.h>
+
 #include <rcl/rcl.h>
 #include <rcl_yaml_param_parser/parser.h>
 
@@ -23,12 +25,18 @@
 
 #include "rcldotnet_params.h"
 
-typedef struct rcl_void_array_s {
+// This is a void variant for those rcl types in order to reuse
+// rcldotnet_params_copy_yaml_array_to_parameter_array for those types.
+// - rcl_bool_array_t
+// - rcl_int64_array_t
+// - rcl_double_array_t
+// - rcl_byte_array_t
+typedef struct rcldotnet_void_array_s {
   /// Array with values
   void *values;
   /// Number of values in the array
   size_t size;
-} rcl_void_array_t;
+} rcldotnet_void_array_t;
 
 ROSIDL_RUNTIME_C__PRIMITIVE_SEQUENCE(void, void)
 
@@ -37,9 +45,9 @@ void native_rcl_destroy_rcl_params(void *rcl_params) {
 }
 
 // function based of rosidl_runtime_c__ ## STRUCT_NAME ## __Sequence__copy
-bool rcldotnet_params_copy_yaml_array_to_parameter_array(
+static bool rcldotnet_params_copy_yaml_array_to_parameter_array(
   rosidl_runtime_c__void__Sequence *dest,
-  const rcl_void_array_t *src,
+  const rcldotnet_void_array_t *src,
   size_t element_size)
 {
   if (!src || !dest) {
@@ -60,12 +68,12 @@ bool rcldotnet_params_copy_yaml_array_to_parameter_array(
   return true;
 }
 
-// function based of rosidl_runtime_c__String__Sequence__init but modified to
-// initialize elements from rcultis_string_array_t directly using
-// rosidl_runtime_c__String__Sequence__init and then assigning each element in a
-// loop afterwards would need additional memory allocation and deallocation (not
-// that it maters that much here)
-bool rcldotnet_params_copy_yaml_string_array_to_parameter_string_array(
+// Function based of rosidl_runtime_c__String__Sequence__init but modified to
+// assign the elements from rcutils_string_array_t directly using
+// rosidl_runtime_c__String__assign.
+// This avoids additional memory allocations for the empty strings that
+// rosidl_runtime_c__String__Sequence__init would allocate.
+static bool rcldotnet_params_copy_yaml_string_array_to_parameter_string_array(
   rosidl_runtime_c__String__Sequence *dest,
   rcutils_string_array_t *src)
 {
@@ -87,7 +95,7 @@ bool rcldotnet_params_copy_yaml_string_array_to_parameter_string_array(
     if (!data) {
       return false;
     }
-    // initialize all sequence elements
+    // assign all sequence elements
     for (size_t i = 0; i < size; ++i) {
       if (!rosidl_runtime_c__String__assign(&(data[i]), src->data[i])) {
         /* free currently allocated and return false */
@@ -105,8 +113,8 @@ bool rcldotnet_params_copy_yaml_string_array_to_parameter_string_array(
   return true;
 }
 
-bool rcldotnet_params_try_get_parameter_from_node_params(const rcl_node_params_t *node_params, const char *name, rcl_interfaces__msg__ParameterValue *param_value) {
-  int param_index = 0;
+static bool rcldotnet_params_try_get_parameter_from_node_params(const rcl_node_params_t *node_params, const char *name, rcl_interfaces__msg__ParameterValue *param_value) {
+  size_t param_index = 0;
   for (; param_index < node_params->num_params; param_index++) {
     if (strcmp(name, node_params->parameter_names[param_index]) == 0) {
       break;
@@ -145,22 +153,22 @@ bool rcldotnet_params_try_get_parameter_from_node_params(const rcl_node_params_t
     case rcl_interfaces__msg__ParameterType__PARAMETER_BYTE_ARRAY:
       // Byte array parameter loading from YAML not implemented in RCL.
       //if (rcl_param_value->byte_array_value == NULL) return true;
-      //ret = rcldotnet_params_copy_yaml_array_to_parameter_array((rosidl_runtime_c__void__Sequence *)&param_value->byte_array_value, (rcl_void_array_t *)rcl_param_value->byte_array_value, sizeof(char));
+      //ret = rcldotnet_params_copy_yaml_array_to_parameter_array((rosidl_runtime_c__void__Sequence *)&param_value->byte_array_value, (rcldotnet_void_array_t *)rcl_param_value->byte_array_value, sizeof(char));
       //if (!ret) return false;
     break;
     case rcl_interfaces__msg__ParameterType__PARAMETER_BOOL_ARRAY:
       if (rcl_param_value->bool_array_value == NULL) return true;
-      ret = rcldotnet_params_copy_yaml_array_to_parameter_array((rosidl_runtime_c__void__Sequence *)&param_value->bool_array_value, (rcl_void_array_t *)rcl_param_value->bool_array_value, sizeof(bool));
+      ret = rcldotnet_params_copy_yaml_array_to_parameter_array((rosidl_runtime_c__void__Sequence *)&param_value->bool_array_value, (rcldotnet_void_array_t *)rcl_param_value->bool_array_value, sizeof(bool));
       if (!ret) return false;
     break;
     case rcl_interfaces__msg__ParameterType__PARAMETER_INTEGER_ARRAY:
       if (rcl_param_value->integer_array_value == NULL) return true;
-      ret = rcldotnet_params_copy_yaml_array_to_parameter_array((rosidl_runtime_c__void__Sequence *)&param_value->integer_array_value, (rcl_void_array_t *)rcl_param_value->integer_array_value, sizeof(int64_t));
+      ret = rcldotnet_params_copy_yaml_array_to_parameter_array((rosidl_runtime_c__void__Sequence *)&param_value->integer_array_value, (rcldotnet_void_array_t *)rcl_param_value->integer_array_value, sizeof(int64_t));
       if (!ret) return false;
     break;
     case rcl_interfaces__msg__ParameterType__PARAMETER_DOUBLE_ARRAY:
       if (rcl_param_value->double_array_value == NULL) return true;
-      ret = rcldotnet_params_copy_yaml_array_to_parameter_array((rosidl_runtime_c__void__Sequence *)&param_value->double_array_value, (rcl_void_array_t *)rcl_param_value->double_array_value, sizeof(double));
+      ret = rcldotnet_params_copy_yaml_array_to_parameter_array((rosidl_runtime_c__void__Sequence *)&param_value->double_array_value, (rcldotnet_void_array_t *)rcl_param_value->double_array_value, sizeof(double));
       if (!ret) return false;
     break;
     case rcl_interfaces__msg__ParameterType__PARAMETER_STRING_ARRAY:
@@ -183,7 +191,7 @@ int32_t /* bool */ native_rcl_try_get_parameter(void *param_value_handle, const 
   if (node_name == NULL) return false;
 
   // First check if there is an override which matches the fully qualified node name.
-  for (int i = 0; i < rcl_params->num_nodes; i++) {
+  for (size_t i = 0; i < rcl_params->num_nodes; i++) {
     if (strcmp(node_name, rcl_params->node_names[i]) == 0) {
       if (rcldotnet_params_try_get_parameter_from_node_params(&rcl_params->params[i], name, param_value)) {
         return true;
@@ -192,7 +200,7 @@ int32_t /* bool */ native_rcl_try_get_parameter(void *param_value_handle, const 
   }
 
   // Then check if there is a global override.
-  for (int i = 0; i < rcl_params->num_nodes; i++) {
+  for (size_t i = 0; i < rcl_params->num_nodes; i++) {
     if (strcmp("/**", rcl_params->node_names[i]) == 0) {
       if (rcldotnet_params_try_get_parameter_from_node_params(&rcl_params->params[i], name, param_value)) {
         return true;
