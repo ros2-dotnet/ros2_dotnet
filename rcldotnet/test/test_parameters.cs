@@ -136,7 +136,7 @@ namespace RCLdotnetTests
             // Changing the descriptor after declaration has no effect.
             descriptor.ReadOnly = false;
 
-            Assert.False(node.SetParameter(ParameterRecord.Create("param", 2L)).Successful);
+            Assert.Throws<ParameterImmutableException>(() => node.SetParameter(ParameterRecord.Create("param", 2L)));
             Assert.Equal("other", descriptor.Name);
         }
 
@@ -147,21 +147,21 @@ namespace RCLdotnetTests
             node.DeclareParameter("param", 1L);
             node.DeclareParameter("read_only", 1L, new ParameterDescriptor { ReadOnly = true });
 
-            Assert.True(node.SetParameter(ParameterRecord.Create("param", 2L)).Successful);
+            node.SetParameter(ParameterRecord.Create("param", 2L));
             Assert.Equal(2L, node.GetParameter("param").GetInteger());
 
-            SetParametersResult typeMismatch = node.SetParameter(ParameterRecord.Create("param", 2.0));
-            Assert.False(typeMismatch.Successful);
-            Assert.Equal("Wrong parameter type, parameter \"param\" is of type Integer, setting it to Double is not allowed!", typeMismatch.Reason);
+            var typeMismatch = Assert.Throws<InvalidParameterTypeException>(() => node.SetParameter(ParameterRecord.Create("param", 2.0)));
+            Assert.Equal("param", typeMismatch.ParameterName);
+            Assert.Equal("Wrong parameter type, parameter \"param\" is of type Integer, setting it to Double is not allowed!", typeMismatch.Message);
             Assert.Equal(2L, node.GetParameter("param").GetInteger());
 
-            SetParametersResult readOnly = node.SetParameter(ParameterRecord.Create("read_only", 2L));
-            Assert.False(readOnly.Successful);
-            Assert.Equal("Parameter \"read_only\" cannot be set because it is read-only!", readOnly.Reason);
+            var readOnly = Assert.Throws<ParameterImmutableException>(() => node.SetParameter(ParameterRecord.Create("read_only", 2L)));
+            Assert.Equal("read_only", readOnly.ParameterName);
+            Assert.Equal("Parameter \"read_only\" cannot be set because it is read-only!", readOnly.Message);
             Assert.Equal(1L, node.GetParameter("read_only").GetInteger());
 
-            var exception = Assert.Throws<ParameterNotDeclaredException>(() => node.SetParameter(ParameterRecord.Create("unknown", 1L)));
-            Assert.Equal("unknown", exception.ParameterName);
+            var notDeclared = Assert.Throws<ParameterNotDeclaredException>(() => node.SetParameter(ParameterRecord.Create("unknown", 1L)));
+            Assert.Equal("unknown", notDeclared.ParameterName);
         }
 
         [Fact]
@@ -170,10 +170,9 @@ namespace RCLdotnetTests
             var node = CreateNode();
             node.DeclareParameter("param", 1L);
 
-            SetParametersResult result = node.SetParameter(ParameterRecord.CreateNotSet("param"));
+            var exception = Assert.Throws<InvalidParameterTypeException>(() => node.SetParameter(ParameterRecord.CreateNotSet("param")));
 
-            Assert.False(result.Successful);
-            Assert.Contains("NOT_SET", result.Reason);
+            Assert.Contains("NOT_SET", exception.Message);
             Assert.True(node.HasParameter("param"));
             Assert.Equal(1L, node.GetParameter("param").GetInteger());
         }
@@ -185,17 +184,48 @@ namespace RCLdotnetTests
             node.DeclareParameter("a", 1L);
             node.DeclareParameter("b", 1L);
 
-            IReadOnlyList<SetParametersResult> results = node.SetParameters(new[]
+            node.SetParameters(new[]
             {
                 ParameterRecord.Create("a", 2L),
-                ParameterRecord.Create("b", "wrong type"),
+                ParameterRecord.Create("b", 3L),
             });
 
-            Assert.Equal(2, results.Count);
-            Assert.True(results[0].Successful);
-            Assert.False(results[1].Successful);
+            Assert.Equal(2L, node.GetParameter("a").GetInteger());
+            Assert.Equal(3L, node.GetParameter("b").GetInteger());
+        }
+
+        [Fact]
+        public void TestSetParametersSetsValidParametersAndAggregatesFailures()
+        {
+            var node = CreateNode();
+            node.DeclareParameter("a", 1L);
+            node.DeclareParameter("b", 1L);
+            node.DeclareParameter("c", 1L);
+
+            var exception = Assert.Throws<AggregateException>(() => node.SetParameters(new[]
+            {
+                ParameterRecord.Create("b", "wrong type"),
+                ParameterRecord.Create("unknown", 1L),
+                ParameterRecord.Create("a", 2L),
+                ParameterRecord.Create("c", 3L),
+            }));
+
+            Assert.Equal(2, exception.InnerExceptions.Count);
+            Assert.Equal("b", Assert.IsType<InvalidParameterTypeException>(exception.InnerExceptions[0]).ParameterName);
+            Assert.Equal("unknown", Assert.IsType<ParameterNotDeclaredException>(exception.InnerExceptions[1]).ParameterName);
             Assert.Equal(2L, node.GetParameter("a").GetInteger());
             Assert.Equal(1L, node.GetParameter("b").GetInteger());
+            Assert.Equal(3L, node.GetParameter("c").GetInteger());
+        }
+
+        [Fact]
+        public void TestSetParametersWithNullSetsNothing()
+        {
+            var node = CreateNode();
+            node.DeclareParameter("a", 1L);
+
+            Assert.Throws<ArgumentException>(() => node.SetParameters(new[] { ParameterRecord.Create("a", 2L), null }));
+            Assert.Equal(1L, node.GetParameter("a").GetInteger());
         }
 
         [Fact]
@@ -205,24 +235,36 @@ namespace RCLdotnetTests
             node.DeclareParameter("a", 1L);
             node.DeclareParameter("b", 1L);
 
-            SetParametersResult failed = node.SetParametersAtomically(new[]
+            Assert.Throws<InvalidParameterTypeException>(() => node.SetParametersAtomically(new[]
             {
                 ParameterRecord.Create("a", 2L),
                 ParameterRecord.Create("b", "wrong type"),
-            });
+            }));
 
-            Assert.False(failed.Successful);
             Assert.Equal(1L, node.GetParameter("a").GetInteger());
 
-            SetParametersResult succeeded = node.SetParametersAtomically(new[]
+            node.SetParametersAtomically(new[]
             {
                 ParameterRecord.Create("a", 2L),
                 ParameterRecord.Create("b", 3L),
             });
 
-            Assert.True(succeeded.Successful);
             Assert.Equal(2L, node.GetParameter("a").GetInteger());
             Assert.Equal(3L, node.GetParameter("b").GetInteger());
+        }
+
+        [Fact]
+        public void TestSetParametersAtomicallyChecksUndeclaredFirst()
+        {
+            var node = CreateNode();
+            node.DeclareParameter("read_only", 1L, new ParameterDescriptor { ReadOnly = true });
+
+            // The exception doesn't depend on the order of the parameters.
+            Assert.Throws<ParameterNotDeclaredException>(() => node.SetParametersAtomically(new[]
+            {
+                ParameterRecord.Create("read_only", 2L),
+                ParameterRecord.Create("unknown", 1L),
+            }));
         }
 
         [Fact]
@@ -230,7 +272,7 @@ namespace RCLdotnetTests
         {
             var node = CreateNode();
 
-            Assert.True(node.SetParametersAtomically(Enumerable.Empty<ParameterRecord>()).Successful);
+            node.SetParametersAtomically(Enumerable.Empty<ParameterRecord>());
         }
 
         [Fact]
@@ -243,7 +285,7 @@ namespace RCLdotnetTests
 
             node.DeclareParameter("param", 1L);
             node.SetParameter(ParameterRecord.Create("param", 2L));
-            node.SetParameter(ParameterRecord.Create("param", "wrong type"));
+            Assert.Throws<InvalidParameterTypeException>(() => node.SetParameter(ParameterRecord.Create("param", "wrong type")));
 
             Assert.Equal(2, received.Count);
             Assert.Equal(new[] { ParameterRecord.Create("param", 1L) }, received[0]);
@@ -307,6 +349,7 @@ namespace RCLdotnetTests
             Assert.Equal(2, response.Results.Count);
             Assert.True(response.Results[0].Successful);
             Assert.False(response.Results[1].Successful);
+            Assert.Equal("Wrong parameter type, parameter \"param\" is of type Integer, setting it to String is not allowed!", response.Results[1].Reason);
             Assert.Equal(2L, node.GetParameter("param").GetInteger());
         }
     }

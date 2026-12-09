@@ -141,11 +141,10 @@ namespace ROS2
         private SetParametersResult SetParametersAtomicallyFromService(List<Parameter> parameters)
         {
             List<ParameterRecord> records;
-            SetParametersResult result;
             try
             {
                 records = parameters.Select(ParameterRecord.CreateFromMessage).ToList();
-                result = ApplyParametersAtomically(records);
+                ApplyParametersAtomically(records);
             }
             catch (Exception ex)
             {
@@ -156,20 +155,17 @@ namespace ROS2
                 };
             }
 
-            if (result.Successful)
+            try
             {
-                try
-                {
-                    InvokePostSetParametersCallbacks(records);
-                }
-                catch (Exception)
-                {
-                    // TODO: (sh) Add logging. The parameters are already set at
-                    // this point, so don't report a failure to the caller.
-                }
+                InvokePostSetParametersCallbacks(records);
+            }
+            catch (Exception)
+            {
+                // TODO: (sh) Add logging. The parameters are already set at
+                // this point, so don't report a failure to the caller.
             }
 
-            return result;
+            return new SetParametersResult { Successful = true };
         }
 
         #endregion
@@ -413,30 +409,46 @@ namespace ROS2
             return results;
         }
 
-        public SetParametersResult SetParameter(ParameterRecord parameter)
+        public void SetParameter(ParameterRecord parameter)
         {
             if (parameter == null) throw new ArgumentNullException(nameof(parameter));
 
-            return SetParametersAtomically(new List<ParameterRecord> { parameter });
+            SetParametersAtomically(new List<ParameterRecord> { parameter });
         }
 
-        public IReadOnlyList<SetParametersResult> SetParameters(IEnumerable<ParameterRecord> parameters)
+        public void SetParameters(IEnumerable<ParameterRecord> parameters)
         {
             if (parameters == null) throw new ArgumentNullException(nameof(parameters));
 
-            List<SetParametersResult> results = new List<SetParametersResult>();
+            // Check all arguments before setting any parameter.
+            List<ParameterRecord> parameterList = parameters.ToList();
+            if (parameterList.Contains(null)) throw new ArgumentException("The parameters must not contain null.", nameof(parameters));
 
-            foreach (ParameterRecord source in parameters)
+            // Each parameter is set on its own, a failing one doesn't prevent
+            // the others from being set. Collect the failures and report them
+            // together at the end.
+            List<Exception> exceptions = null;
+
+            foreach (ParameterRecord source in parameterList)
             {
-                if (source == null) throw new ArgumentException("The parameters must not contain null.", nameof(parameters));
-
-                results.Add(SetParametersAtomically(new List<ParameterRecord> { source }));
+                try
+                {
+                    SetParametersAtomically(new List<ParameterRecord> { source });
+                }
+                catch (Exception ex)
+                {
+                    if (exceptions == null) exceptions = new List<Exception>();
+                    exceptions.Add(ex);
+                }
             }
 
-            return results;
+            if (exceptions != null)
+            {
+                throw new AggregateException("Not all parameters could be set, see the inner exceptions for details.", exceptions);
+            }
         }
 
-        public SetParametersResult SetParametersAtomically(IEnumerable<ParameterRecord> parameters)
+        public void SetParametersAtomically(IEnumerable<ParameterRecord> parameters)
         {
             if (parameters == null) throw new ArgumentNullException(nameof(parameters));
 
@@ -445,71 +457,60 @@ namespace ROS2
             List<ParameterRecord> parameterList = parameters.ToList();
             if (parameterList.Contains(null)) throw new ArgumentException("The parameters must not contain null.", nameof(parameters));
 
-            return SetParametersAtomically(parameterList);
+            SetParametersAtomically(parameterList);
         }
 
-        private SetParametersResult CheckParameterCompatibility(ParameterRecord update)
+        private void ValidateParameter(ParameterRecord update)
         {
-            SetParametersResult result = new SetParametersResult();
-            if (!_descriptors.TryGetValue(update.Name, out ParameterDescriptor descriptor))
+            ParameterDescriptor descriptor = _descriptors[update.Name];
+
+            if (descriptor.ReadOnly)
             {
-                throw new ParameterNotDeclaredException(update.Name);
+                throw new ParameterImmutableException(update.Name, $"Parameter \"{update.Name}\" cannot be set because it is read-only!");
             }
-            else if (descriptor.ReadOnly)
-            {
-                result.Successful = false;
-                result.Reason = $"Parameter \"{update.Name}\" cannot be set because it is read-only!";
-            }
-            else if (update.Kind == ParameterKind.NotSet)
+
+            if (update.Kind == ParameterKind.NotSet)
             {
                 // rclcpp (Foxy) undeclares parameters set to NOT_SET. Since
                 // Galactic this is only allowed for dynamically typed
                 // parameters, which are not supported yet.
-                result.Successful = false;
-                result.Reason = $"Cannot undeclare statically typed parameter \"{update.Name}\" by setting it to NOT_SET!";
+                throw new InvalidParameterTypeException(update.Name, $"Cannot undeclare statically typed parameter \"{update.Name}\" by setting it to NOT_SET!");
             }
-            else if ((byte)update.Kind != descriptor.Type)
+
+            if ((byte)update.Kind != descriptor.Type)
             {
-                result.Successful = false;
-                result.Reason = $"Wrong parameter type, parameter \"{update.Name}\" is of type {(ParameterKind)descriptor.Type}, setting it to {update.Kind} is not allowed!";
+                throw new InvalidParameterTypeException(update.Name, $"Wrong parameter type, parameter \"{update.Name}\" is of type {(ParameterKind)descriptor.Type}, setting it to {update.Kind} is not allowed!");
             }
+
             // TODO: Check value compatibility against ParameterDescriptor constraints.
-            else
-            {
-                result.Successful = true;
-            }
-
-            return result;
         }
 
-        private SetParametersResult SetParametersAtomically(List<ParameterRecord> parameters)
+        private void SetParametersAtomically(List<ParameterRecord> parameters)
         {
-            SetParametersResult result = ApplyParametersAtomically(parameters);
-            if (result.Successful)
-            {
-                InvokePostSetParametersCallbacks(parameters);
-            }
-
-            return result;
+            ApplyParametersAtomically(parameters);
+            InvokePostSetParametersCallbacks(parameters);
         }
 
-        private SetParametersResult ApplyParametersAtomically(List<ParameterRecord> parameters)
+        private void ApplyParametersAtomically(List<ParameterRecord> parameters)
         {
             // Nothing to do, avoid publishing an empty event.
-            if (parameters.Count == 0)
-            {
-                return new SetParametersResult { Successful = true };
-            }
+            if (parameters.Count == 0) return;
 
-            SetParametersResult result = new SetParametersResult();
+            // Undeclared parameters are a usage error, like in GetParameter(s).
+            // Check them first, so the exception doesn't depend on the order
+            // of the parameters.
+            foreach (ParameterRecord source in parameters)
+            {
+                if (!_descriptors.ContainsKey(source.Name))
+                {
+                    throw new ParameterNotDeclaredException(source.Name);
+                }
+            }
 
             foreach (ParameterRecord source in parameters)
             {
-                result = CheckParameterCompatibility(source);
-                if (!result.Successful) break;
+                ValidateParameter(source);
             }
-
-            if (!result.Successful) return result;
 
             foreach (ParameterRecord source in parameters)
             {
@@ -517,8 +518,6 @@ namespace ROS2
             }
 
             PublishParametersChangedEvent(parameters);
-
-            return result;
         }
 
         private void InvokePostSetParametersCallbacks(IList<ParameterRecord> parameters)

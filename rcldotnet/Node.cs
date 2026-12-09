@@ -674,21 +674,30 @@ namespace ROS2
         /// <summary>
         /// Set multiple parameters one after another.
         /// Each parameter is set independently, see <see cref="SetParameter(ParameterRecord)"/>.
+        /// A parameter that can't be set doesn't prevent the others from being set.
         /// </summary>
-        /// <returns>One result per parameter, in the same order.</returns>
-        public IReadOnlyList<SetParametersResult> SetParameters(IEnumerable<ParameterRecord> parameters) =>
+        /// <exception cref="ArgumentNullException">The parameters are null.</exception>
+        /// <exception cref="ArgumentException">The parameters contain null, no parameter was set.</exception>
+        /// <exception cref="AggregateException">
+        /// Not all parameters could be set. The inner exceptions are the ones
+        /// <see cref="SetParameter(ParameterRecord)"/> throws, one for each
+        /// failed parameter. All other parameters are set.
+        /// </exception>
+        public void SetParameters(IEnumerable<ParameterRecord> parameters) =>
             _parameterHandler.SetParameters(parameters);
 
         /// <summary>
         /// Set multiple parameters at once. Either all or none of the parameters are set.
         /// </summary>
-        /// <returns>
-        /// The result, <see cref="SetParametersResult.Successful"/> is false with a
-        /// <see cref="SetParametersResult.Reason"/> if one of the parameters is read-only
-        /// or the kind of the value doesn't match the type of the parameter.
-        /// </returns>
+        /// <exception cref="ArgumentNullException">The parameters are null.</exception>
+        /// <exception cref="ArgumentException">The parameters contain null.</exception>
         /// <exception cref="ParameterNotDeclaredException">One of the parameters is not declared.</exception>
-        public SetParametersResult SetParametersAtomically(IEnumerable<ParameterRecord> parameters) =>
+        /// <exception cref="ParameterImmutableException">One of the parameters is read-only.</exception>
+        /// <exception cref="InvalidParameterTypeException">
+        /// The kind of a value doesn't match the type of its parameter,
+        /// this includes <see cref="ParameterKind.NotSet"/>.
+        /// </exception>
+        public void SetParametersAtomically(IEnumerable<ParameterRecord> parameters) =>
             _parameterHandler.SetParametersAtomically(parameters);
 
         /// <summary>
@@ -697,13 +706,14 @@ namespace ROS2
         /// subscription to <c>/clock</c>. Don't set it from within a
         /// subscription callback of this node.
         /// </summary>
-        /// <returns>
-        /// The result, <see cref="SetParametersResult.Successful"/> is false with a
-        /// <see cref="SetParametersResult.Reason"/> if the parameter is read-only
-        /// or the kind of the value doesn't match the type of the parameter.
-        /// </returns>
+        /// <exception cref="ArgumentNullException">The parameter is null.</exception>
         /// <exception cref="ParameterNotDeclaredException">The parameter is not declared.</exception>
-        public SetParametersResult SetParameter(ParameterRecord parameter) => _parameterHandler.SetParameter(parameter);
+        /// <exception cref="ParameterImmutableException">The parameter is read-only.</exception>
+        /// <exception cref="InvalidParameterTypeException">
+        /// The kind of the value doesn't match the type of the parameter,
+        /// this includes <see cref="ParameterKind.NotSet"/>.
+        /// </exception>
+        public void SetParameter(ParameterRecord parameter) => _parameterHandler.SetParameter(parameter);
 
         /// <summary>
         /// Check if a parameter is declared.
@@ -726,8 +736,10 @@ namespace ROS2
         /// Add a callback that gets triggered after parameters are set successfully.
         /// The callback also gets triggered after a parameter is declared.
         /// Callbacks are invoked in order of registration. An exception thrown
-        /// by a callback is passed to the caller of the declare or set method,
-        /// the parameters are already set at this point. Don't set parameters
+        /// by a callback is passed to the caller of the declare or set method
+        /// (for <see cref="SetParameters"/> as inner exception of the
+        /// <see cref="AggregateException"/>), the parameters are already set
+        /// at this point. Don't set parameters
         /// from within the callback, there is no recursion guard like in rclcpp.
         /// </summary>
         /// <param name="callback">The action to be invoked when parameters are set successfully.</param>
