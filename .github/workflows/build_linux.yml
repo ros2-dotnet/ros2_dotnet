@@ -15,12 +15,12 @@ jobs:
         include:
           # Humble Hawksbill (May 2022 - May 2027)
           - os: ubuntu-22.04
-            test_target_framework: net6.0
+            test_target_framework: net10.0
             ros_distribution: humble
             ros_version: 2
           # Rolling Ridley  (June 2020 - Present)
           - os: ubuntu-22.04
-            test_target_framework: net6.0
+            test_target_framework: net10.0
             ros_distribution: rolling
             ros_version: 2
 
