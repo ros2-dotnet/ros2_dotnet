@@ -39,7 +39,7 @@ jobs:
 
     steps:
     - name: Checkout source
-      uses: actions/checkout@v3
+      uses: actions/checkout@v7
 
     - name: Setup ROS2
       uses: ros-tooling/setup-ros@v0.7
