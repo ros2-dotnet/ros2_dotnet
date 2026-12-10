@@ -80,3 +80,74 @@ jobs:
         source /opt/ros/${{ matrix.ros_distribution }}/setup.bash
         cd ~/ros2_dotnet_ws
         colcon test --event-handlers console_cohesion+ --return-code-on-test-failure --packages-select rcldotnet
+
+  # Foxy is EOL: the ubuntu-20.04 runners are gone and setup-ros no longer
+  # supports it. For now build it best effort in the official ROS docker image.
+  build-linux-foxy:
+    runs-on: ubuntu-latest
+    container: ros:foxy-ros-base-focal
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    env:
+      RCLDOTNET_TEST_TARGET_FRAMEWORK: net10.0
+      DOTNET_ROOT: /usr/share/dotnet
+      COLCON_EXTENSION_BLOCKLIST: colcon_core.shell.powershell
+
+    steps:
+    # The ROS apt key in the image has expired, set up the repository via
+    # ros2-apt-source like setup-ros does for the supported distros.
+    - name: Fix ROS apt repository
+      run: |
+        rm -f /etc/apt/sources.list.d/ros2*.list
+        apt-get update
+        apt-get install -y --no-install-recommends ca-certificates curl
+        release_url=$(curl -fsSL --retry 5 -o /dev/null -w '%{url_effective}' \
+          https://github.com/ros-infrastructure/ros-apt-source/releases/latest)
+        version=${release_url##*/}
+        curl -fsSL --retry 5 -o /tmp/ros2-apt-source.deb \
+          "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${version}/ros2-apt-source_${version}.focal_all.deb"
+        apt-get install -y /tmp/ros2-apt-source.deb
+        rm /tmp/ros2-apt-source.deb
+        apt-get update
+
+    - name: Install build dependencies
+      run: |
+        apt-get install -y --no-install-recommends \
+          git libicu66 python3-colcon-common-extensions python3-vcstool
+
+    # .NET 10 no longer officially supports Ubuntu 20.04, but the binaries still
+    # run with its glibc.
+    - name: Install .NET SDK
+      run: |
+        curl -fsSL --retry 5 -o /tmp/dotnet-install.sh https://dot.net/v1/dotnet-install.sh
+        bash /tmp/dotnet-install.sh --channel 10.0 --install-dir "$DOTNET_ROOT"
+        rm /tmp/dotnet-install.sh
+        echo "$DOTNET_ROOT" >> "$GITHUB_PATH"
+
+    - name: Checkout source
+      uses: actions/checkout@v7
+
+    - name: Configure ros2_dotnet workspace
+      run: |
+        mkdir -p ~/ros2_dotnet_ws/src
+        cd ~/ros2_dotnet_ws
+        cp "$GITHUB_WORKSPACE"/ros2_dotnet_foxy.repos .
+        vcs import src < ros2_dotnet_foxy.repos
+        rm -rf src/ros2_dotnet/ros2_dotnet
+        cp -r "$GITHUB_WORKSPACE" src/ros2_dotnet/ros2_dotnet
+        vcs branch
+
+    - name: Build ros2_dotnet source
+      run: |
+        source /opt/ros/foxy/setup.bash
+        cd ~/ros2_dotnet_ws
+        dotnet --info
+        colcon build --event-handlers console_cohesion+ console_package_list+
+
+    - name: Run tests
+      run: |
+        source /opt/ros/foxy/setup.bash
+        cd ~/ros2_dotnet_ws
+        colcon test --event-handlers console_cohesion+ --return-code-on-test-failure --packages-select rcldotnet
