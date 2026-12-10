@@ -12,6 +12,7 @@ jobs:
       matrix:
         ros_distribution:
           - humble
+          - jazzy
     # windows-2019 (Visual Studio 2019) is gone, so only windows-2022 or newer
     # is available, see https://github.com/ros-tooling/action-ros-ci
     runs-on: windows-2022
