@@ -129,6 +129,12 @@ else()
   )
 endif()
 
+# rcl_timer_init() was replaced by rcl_timer_init2() in jazzy and removed later.
+set(before_jazzy_distro "foxy;galactic;humble;iron")
+if(NOT ros2_distro IN_LIST before_jazzy_distro)
+  target_compile_definitions(${PROJECT_NAME}_native PRIVATE RCLDOTNET_USE_RCL_TIMER_INIT2)
+endif()
+
 ament_export_libraries(${PROJECT_NAME}_native)
 
 install(TARGETS ${PROJECT_NAME}_native

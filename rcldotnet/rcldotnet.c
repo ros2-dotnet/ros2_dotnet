@@ -783,7 +783,11 @@ int32_t native_rcl_create_timer_handle(void **timer_handle, void *clock_handle, 
   
   rcl_clock_t *clock = (rcl_clock_t *)clock_handle;
 
+#ifdef RCLDOTNET_USE_RCL_TIMER_INIT2
+  rcl_ret_t ret = rcl_timer_init2(timer, clock, &context, period, callback, allocator, true);
+#else
   rcl_ret_t ret = rcl_timer_init(timer, clock, &context, period, callback, allocator);
+#endif
   
   *timer_handle = (void *)timer;
   return ret;
