@@ -4,7 +4,7 @@ ROS2 for .NET
 | Target | Status |
 |----------|--------|
 | **Linux** | [![Build (Linux)](https://github.com/ros2-dotnet/ros2_dotnet/actions/workflows/build_linux.yml/badge.svg)](https://github.com/ros2-dotnet/ros2_dotnet/actions/workflows/build_linux.yml) |
-| **Windows Desktop** | [![Build (Desktop)](https://github.com/ros2-dotnet/ros2_dotnet/actions/workflows/build_desktop.yml/badge.svg)](https://github.com/ros2-dotnet/ros2_dotnet/actions/workflows/build_desktop.yml) |
+| **Windows Desktop** | [![Build (Windows)](https://github.com/ros2-dotnet/ros2_dotnet/actions/workflows/build_windows.yml/badge.svg)](https://github.com/ros2-dotnet/ros2_dotnet/actions/workflows/build_windows.yml) |
 
 _Windows UWP CI Builds are currently disabled, see [this issue](https://github.com/ros2-dotnet/ros2_dotnet/issues/92) for more information._
 

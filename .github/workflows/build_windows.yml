@@ -1,4 +1,4 @@
-name: Build (Desktop)
+name: Build (Windows)
 on:
   push:
     branches: [ main ]
@@ -6,7 +6,7 @@ on:
     branches: [ main ]
 
 jobs:
-  build-desktop:
+  build-windows:
     strategy:
       fail-fast: false
       matrix:
@@ -44,7 +44,7 @@ jobs:
       run: |
         $dir = Join-Path $env:RUNNER_TEMP "spdlog_stub"
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        Set-Content -Path (Join-Path $dir "spdlogConfig.cmake") -Value "# empty stub, see build_desktop.yml"
+        Set-Content -Path (Join-Path $dir "spdlogConfig.cmake") -Value "# empty stub, see build_windows.yml"
         "CMAKE_PREFIX_PATH=$dir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
     - uses: ros-tooling/action-ros-ci@v0.4
       with:
