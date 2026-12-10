@@ -25,6 +25,8 @@
   <build_depend>action_msgs</build_depend>
   <build_depend>builtin_interfaces</build_depend>
   <build_depend>unique_identifier_msgs</build_depend>
+  <build_depend>rosidl_runtime_c</build_depend>
+  <build_depend>rosidl_typesupport_c</build_depend>
 
   <exec_depend>rcl</exec_depend>
   <exec_depend>rcl_interfaces</exec_depend>
