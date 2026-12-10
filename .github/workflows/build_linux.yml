@@ -12,12 +12,18 @@ jobs:
       matrix:
         ros_distribution:
           - humble
+          - jazzy
           - rolling
         include:
           # Humble Hawksbill (May 2022 - May 2027)
           - os: ubuntu-22.04
             test_target_framework: net10.0
             ros_distribution: humble
+            ros_version: 2
+          # Jazzy Jalisco (May 2024 - May 2029)
+          - os: ubuntu-24.04
+            test_target_framework: net10.0
+            ros_distribution: jazzy
             ros_version: 2
           # Rolling Ridley  (June 2020 - Present)
           - os: ubuntu-22.04
