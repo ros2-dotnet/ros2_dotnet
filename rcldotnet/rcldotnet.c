@@ -19,6 +19,7 @@
 #include <rcl/node.h>
 #include <rcl/rcl.h>
 #include <rcl_action/rcl_action.h>
+#include <rmw/qos_profiles.h>
 #include <rmw/rmw.h>
 
 #include "rosidl_runtime_c/message_type_support_struct.h"
@@ -783,7 +784,11 @@ int32_t native_rcl_create_timer_handle(void **timer_handle, void *clock_handle, 
   
   rcl_clock_t *clock = (rcl_clock_t *)clock_handle;
 
+#ifdef RCLDOTNET_USE_RCL_TIMER_INIT2
+  rcl_ret_t ret = rcl_timer_init2(timer, clock, &context, period, callback, allocator, true);
+#else
   rcl_ret_t ret = rcl_timer_init(timer, clock, &context, period, callback, allocator);
+#endif
   
   *timer_handle = (void *)timer;
   return ret;

@@ -8,31 +8,32 @@ on:
 jobs:
   build-linux:
     strategy:
+      fail-fast: false
       matrix:
         ros_distribution:
-          - foxy
           - humble
-          - iron
+          - jazzy
+          - lyrical
           - rolling
         include:
-          # Foxy Fitzroy (June 2020 - May 2023)
-          - os: ubuntu-20.04
-            test_target_framework: net6.0
-            ros_distribution: foxy
-            ros_version: 2
           # Humble Hawksbill (May 2022 - May 2027)
           - os: ubuntu-22.04
-            test_target_framework: net6.0
+            test_target_framework: net10.0
             ros_distribution: humble
             ros_version: 2
-          # Iron Irwini (May 2023 - November 2024)
-          - os: ubuntu-22.04
-            test_target_framework: net6.0
-            ros_distribution: iron
+          # Jazzy Jalisco (May 2024 - May 2029)
+          - os: ubuntu-24.04
+            test_target_framework: net10.0
+            ros_distribution: jazzy
+            ros_version: 2
+          # Lyrical Luth (May 2026 - May 2031)
+          - os: ubuntu-26.04
+            test_target_framework: net10.0
+            ros_distribution: lyrical
             ros_version: 2
           # Rolling Ridley  (June 2020 - Present)
-          - os: ubuntu-22.04
-            test_target_framework: net6.0
+          - os: ubuntu-26.04
+            test_target_framework: net10.0
             ros_distribution: rolling
             ros_version: 2
 
@@ -40,23 +41,20 @@ jobs:
     continue-on-error: ${{ matrix.ros_distribution == 'rolling' }}
     env:
       RCLDOTNET_TEST_TARGET_FRAMEWORK: ${{ matrix.test_target_framework }}
+      # The runner image ships PowerShell and ros-dev-tools installs colcon-powershell.
+      # colcon then sets up package environments via .ps1 scripts, but ament packages
+      # only provide .sh/.dsv hooks on Linux, so AMENT_PREFIX_PATH misses workspace
+      # packages and rosidl_generator_dotnet is silently skipped.
+      # The wrong shell is picked because of https://github.com/colcon/colcon-powershell/issues/43
+      # PSModulePath is set even though this is run through sh.
+      COLCON_EXTENSION_BLOCKLIST: colcon_core.shell.powershell
 
     steps:
     - name: Checkout source
-      uses: actions/checkout@v3
-
-    # https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu#supported-distributions
-    - name: Install .NET SDK v6.0
-      if: matrix.os == 'ubuntu-20.04'
-      run: |
-        wget https://packages.microsoft.com/config/ubuntu/20.04/packages-microsoft-prod.deb -O packages-microsoft-prod.deb
-        sudo dpkg -i packages-microsoft-prod.deb
-        rm packages-microsoft-prod.deb
-        sudo apt-get update
-        sudo apt-get install -y dotnet-sdk-6.0
+      uses: actions/checkout@v7
 
     - name: Setup ROS2
-      uses: ros-tooling/setup-ros@v0.6
+      uses: ros-tooling/setup-ros@v0.7
       with:
         required-ros-distributions: ${{ matrix.ros_distribution }}
         use-ros2-testing: ${{ matrix.ros_distribution == 'rolling' }}
@@ -80,5 +78,76 @@ jobs:
     - name: Run tests
       run: |
         source /opt/ros/${{ matrix.ros_distribution }}/setup.bash
+        cd ~/ros2_dotnet_ws
+        colcon test --event-handlers console_cohesion+ --return-code-on-test-failure --packages-select rcldotnet
+
+  # Foxy is EOL: the ubuntu-20.04 runners are gone and setup-ros no longer
+  # supports it. For now build it best effort in the official ROS docker image.
+  build-linux-foxy:
+    runs-on: ubuntu-latest
+    container: ros:foxy-ros-base-focal
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    env:
+      RCLDOTNET_TEST_TARGET_FRAMEWORK: net10.0
+      DOTNET_ROOT: /usr/share/dotnet
+      COLCON_EXTENSION_BLOCKLIST: colcon_core.shell.powershell
+
+    steps:
+    # The ROS apt key in the image has expired, set up the repository via
+    # ros2-apt-source like setup-ros does for the supported distros.
+    - name: Fix ROS apt repository
+      run: |
+        rm -f /etc/apt/sources.list.d/ros2*.list
+        apt-get update
+        apt-get install -y --no-install-recommends ca-certificates curl
+        release_url=$(curl -fsSL --retry 5 -o /dev/null -w '%{url_effective}' \
+          https://github.com/ros-infrastructure/ros-apt-source/releases/latest)
+        version=${release_url##*/}
+        curl -fsSL --retry 5 -o /tmp/ros2-apt-source.deb \
+          "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${version}/ros2-apt-source_${version}.focal_all.deb"
+        apt-get install -y /tmp/ros2-apt-source.deb
+        rm /tmp/ros2-apt-source.deb
+        apt-get update
+
+    - name: Install build dependencies
+      run: |
+        apt-get install -y --no-install-recommends \
+          git libicu66 python3-colcon-common-extensions python3-vcstool
+
+    # .NET 10 no longer officially supports Ubuntu 20.04, but the binaries still
+    # run with its glibc.
+    - name: Install .NET SDK
+      run: |
+        curl -fsSL --retry 5 -o /tmp/dotnet-install.sh https://dot.net/v1/dotnet-install.sh
+        bash /tmp/dotnet-install.sh --channel 10.0 --install-dir "$DOTNET_ROOT"
+        rm /tmp/dotnet-install.sh
+        echo "$DOTNET_ROOT" >> "$GITHUB_PATH"
+
+    - name: Checkout source
+      uses: actions/checkout@v7
+
+    - name: Configure ros2_dotnet workspace
+      run: |
+        mkdir -p ~/ros2_dotnet_ws/src
+        cd ~/ros2_dotnet_ws
+        cp "$GITHUB_WORKSPACE"/ros2_dotnet_foxy.repos .
+        vcs import src < ros2_dotnet_foxy.repos
+        rm -rf src/ros2_dotnet/ros2_dotnet
+        cp -r "$GITHUB_WORKSPACE" src/ros2_dotnet/ros2_dotnet
+        vcs branch
+
+    - name: Build ros2_dotnet source
+      run: |
+        source /opt/ros/foxy/setup.bash
+        cd ~/ros2_dotnet_ws
+        dotnet --info
+        colcon build --event-handlers console_cohesion+ console_package_list+
+
+    - name: Run tests
+      run: |
+        source /opt/ros/foxy/setup.bash
         cd ~/ros2_dotnet_ws
         colcon test --event-handlers console_cohesion+ --return-code-on-test-failure --packages-select rcldotnet

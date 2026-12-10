@@ -15,6 +15,8 @@ find_package(rmw REQUIRED)
 find_package(rmw_implementation REQUIRED)
 find_package(rmw_implementation_cmake REQUIRED)
 find_package(rosidl_generator_c REQUIRED)
+find_package(rosidl_runtime_c REQUIRED)
+find_package(rosidl_typesupport_c REQUIRED)
 
 find_package(dotnet_cmake_module REQUIRED)
 find_package(DotNETExtra REQUIRED)
@@ -101,15 +103,37 @@ add_library(${PROJECT_NAME}_native SHARED
   rcldotnet.c
 )
 
-ament_target_dependencies(${PROJECT_NAME}_native
-  "action_msgs"
-  "builtin_interfaces"
-  "unique_identifier_msgs"
-  "rcl"
-  "rcl_action"
-  "rosidl_generator_c"
-  "rosidl_typesupport_c"
-)
+set(ros2_distro "$ENV{ROS_DISTRO}")
+set(before_humble_distro "foxy;galactic")
+if(ros2_distro IN_LIST before_humble_distro)
+  ament_target_dependencies(${PROJECT_NAME}_native
+    "action_msgs"
+    "builtin_interfaces"
+    "unique_identifier_msgs"
+    "rcl"
+    "rcl_action"
+    "rosidl_generator_c"
+    "rosidl_typesupport_c"
+  )
+else()
+  # ament_target_dependencies() is deprecated and no longer available in
+  # newer ament_cmake versions, link against the exported targets instead.
+  target_link_libraries(${PROJECT_NAME}_native
+    ${action_msgs_TARGETS}
+    ${builtin_interfaces_TARGETS}
+    ${unique_identifier_msgs_TARGETS}
+    rcl::rcl
+    rcl_action::rcl_action
+    rosidl_runtime_c::rosidl_runtime_c
+    rosidl_typesupport_c::rosidl_typesupport_c
+  )
+endif()
+
+# rcl_timer_init() was replaced by rcl_timer_init2() in jazzy and removed later.
+set(before_jazzy_distro "foxy;galactic;humble;iron")
+if(NOT ros2_distro IN_LIST before_jazzy_distro)
+  target_compile_definitions(${PROJECT_NAME}_native PRIVATE RCLDOTNET_USE_RCL_TIMER_INIT2)
+endif()
 
 ament_export_libraries(${PROJECT_NAME}_native)
 

@@ -227,26 +227,31 @@ if(_generated_c_ts_files)
   
   if(ros2_distro IN_LIST before_humble_distro)
     rosidl_target_interfaces(${_target_name} ${rosidl_generate_interfaces_TARGET} rosidl_typesupport_c)
-  else()
-    rosidl_get_typesupport_target(c_typesupport_target "${rosidl_generate_interfaces_TARGET}" "rosidl_typesupport_c")
-    target_link_libraries(${_target_name} "${c_typesupport_target}")
-  endif()
 
-  ament_target_dependencies(${_target_name}
-    "rosidl_runtime_c"
-    "rosidl_typesupport_c"
-    "rosidl_typesupport_interface"
-  )
-  foreach(_pkg_name ${rosidl_generate_interfaces_DEPENDENCY_PACKAGE_NAMES})
     ament_target_dependencies(${_target_name}
-      ${_pkg_name}
+      "rosidl_runtime_c"
+      "rosidl_typesupport_c"
+      "rosidl_typesupport_interface"
     )
-  endforeach()
-
-  ament_target_dependencies(${_target_name}
-    "rosidl_runtime_c"
-    "rosidl_generator_dotnet"
-  )
+    foreach(_pkg_name ${rosidl_generate_interfaces_DEPENDENCY_PACKAGE_NAMES})
+      ament_target_dependencies(${_target_name}
+        ${_pkg_name}
+      )
+    endforeach()
+  else()
+    # ament_target_dependencies() is deprecated and no longer available in
+    # newer ament_cmake versions, link against the exported targets instead.
+    rosidl_get_typesupport_target(c_typesupport_target "${rosidl_generate_interfaces_TARGET}" "rosidl_typesupport_c")
+    target_link_libraries(${_target_name}
+      "${c_typesupport_target}"
+      rosidl_runtime_c::rosidl_runtime_c
+      rosidl_typesupport_c::rosidl_typesupport_c
+      rosidl_typesupport_interface::rosidl_typesupport_interface
+    )
+    foreach(_pkg_name ${rosidl_generate_interfaces_DEPENDENCY_PACKAGE_NAMES})
+      target_link_libraries(${_target_name} ${${_pkg_name}_TARGETS})
+    endforeach()
+  endif()
 
   if(NOT rosidl_generate_interfaces_SKIP_INSTALL)
     install(TARGETS ${_target_name}

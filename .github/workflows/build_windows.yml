@@ -1,0 +1,76 @@
+name: Build (Windows)
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        ros_distribution:
+          - humble
+          - jazzy
+    # windows-2019 (Visual Studio 2019) is gone, so only windows-2022 or newer
+    # is available, see https://github.com/ros-tooling/action-ros-ci
+    runs-on: windows-2022
+    env:
+      VisualStudioVersion: '17.0'
+
+    steps:
+    - name: Checkout source
+      uses: actions/checkout@v7
+    # setup-ros uses Python 3.8 on Windows (as targeted by REP 2000) and pins
+    # setuptools<60, which doesn't work with newer Python versions. The runner
+    # image no longer ships Python 3.8, so install it.
+    - name: Setup Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: '3.8'
+    - name: Setup ROS2
+      uses: ros-tooling/setup-ros@v0.7
+      with:
+        required-ros-distributions: ${{ matrix.ros_distribution }}
+    # In humble rcl exports rcl_logging_spdlog, which exports spdlog, so every
+    # package using rcl calls find_package(spdlog). The humble Windows binary
+    # release doesn't ship spdlog and setup-ros doesn't install it. Nothing
+    # here uses spdlog directly and no exported target references it, so an
+    # empty package config is enough.
+    - name: Provide spdlog package config stub (humble)
+      if: matrix.ros_distribution == 'humble'
+      shell: pwsh
+      run: |
+        $dir = Join-Path $env:RUNNER_TEMP "spdlog_stub"
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        Set-Content -Path (Join-Path $dir "spdlogConfig.cmake") -Value "# empty stub, see build_windows.yml"
+        "CMAKE_PREFIX_PATH=$dir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+    - uses: ros-tooling/action-ros-ci@v0.4
+      with:
+        package-name: rcldotnet_examples
+        target-ros2-distro: ${{ matrix.ros_distribution }}
+        vcs-repo-file-url: ${{ github.workspace }}/.github/workflows/ci_${{ matrix.ros_distribution }}.repos
+        # Use colcon-defaults instead of extra-cmake-args: on Windows,
+        # action-ros-ci runs colcon without a shell and passes extra-cmake-args
+        # as a single argument, so all flags end up in the value of the first
+        # one. See
+        # https://github.com/ros-tooling/action-ros-ci/blob/62d0b31/src/action-ros-ci.ts#L388-L391
+        # https://github.com/ros-tooling/action-ros-ci/blob/62d0b31/src/action-ros-ci.ts#L83-L129
+        # Python3_FIND_STRATEGY=LOCATION: use the Python from setup-python
+        # (Python3_ROOT_DIR) instead of the newest Python of the runner image,
+        # which lacks the ROS Python packages installed by setup-ros.
+        # BUILD_TESTING=OFF: The custom command of dotnet_cmake_module for test
+        # projects with NuGet references (xunit) breaks cmd.exe quoting
+        # ("< was unexpected at this time."). The tests run on Linux only.
+        colcon-defaults: |
+          {
+            "build": {
+              "cmake-args": [
+                "-DCMAKE_SYSTEM_VERSION=10.0.19041.0",
+                "-Wno-dev",
+                "-DPython3_FIND_STRATEGY=LOCATION",
+                "-DBUILD_TESTING=OFF"
+              ]
+            }
+          }
