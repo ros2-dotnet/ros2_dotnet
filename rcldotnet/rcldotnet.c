@@ -19,6 +19,7 @@
 #include <rcl/node.h>
 #include <rcl/rcl.h>
 #include <rcl_action/rcl_action.h>
+#include <rmw/qos_profiles.h>
 #include <rmw/rmw.h>
 
 #include "rosidl_runtime_c/message_type_support_struct.h"

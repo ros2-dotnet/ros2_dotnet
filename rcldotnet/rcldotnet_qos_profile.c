@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <rcl/rcl.h>
+#include <rmw/qos_profiles.h>
 
 #include "rcldotnet_qos_profile.h"
 
