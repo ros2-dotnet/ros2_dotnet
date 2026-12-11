@@ -25,6 +25,7 @@ namespace RCLdotnetTests.ParameterOverrideApp
     // Prints one line per declared parameter to stdout:
     // - `<name>=<ParameterRecord.ToString()>` on success
     // - `<name>!<exception type name>` if DeclareParameter throws
+    // - `done` as the last line, after all parameters were declared
     public static class Program
     {
         public const string NodeName = "parameter_override_test_node";
@@ -40,6 +41,7 @@ namespace RCLdotnetTests.ParameterOverrideApp
             Declare("byte_array_param", () => node.DeclareParameter("byte_array_param", new byte[] { 1, 2 }));
             Declare("string_array_param", () => node.DeclareParameter("string_array_param", new[] { "a" }));
 
+            Console.WriteLine("done");
             return 0;
         }
 
